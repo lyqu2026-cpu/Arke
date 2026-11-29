@@ -139,18 +139,15 @@ mod tests {
             assert_eq!(log_file(), None);
         }
         // The caches stay in the real profile, whatever it is.
-        match std::env::var_os("LOCALAPPDATA") {
-            Some(root) => {
-                let dir = PathBuf::from(root).join(APP_DIR);
-                assert_eq!(menu_icons_file(), Some(dir.join("menu-icons.bin")));
-                assert_eq!(thumbs_dir(), Some(dir.join("thumbs")));
-                assert_eq!(bin_usage_dir(), Some(dir.join("bin-usage")));
-            }
-            None => {
-                assert_eq!(menu_icons_file(), None);
-                assert_eq!(thumbs_dir(), None);
-                assert_eq!(bin_usage_dir(), None);
-            }
+        if let Some(root) = std::env::var_os("LOCALAPPDATA") {
+            let dir = PathBuf::from(root).join(APP_DIR);
+            assert_eq!(menu_icons_file(), Some(dir.join("menu-icons.bin")));
+            assert_eq!(thumbs_dir(), Some(dir.join("thumbs")));
+            assert_eq!(bin_usage_dir(), Some(dir.join("bin-usage")));
+        } else {
+            assert_eq!(menu_icons_file(), None);
+            assert_eq!(thumbs_dir(), None);
+            assert_eq!(bin_usage_dir(), None);
         }
     }
 

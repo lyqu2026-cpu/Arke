@@ -784,6 +784,10 @@ impl Explorer {
     }
 
     /// [`Self::drag_paths`] if every one is a folder.
+    #[allow(
+        dead_code,
+        reason = "the fork's sidebar takes files as favorites too, so nothing calls this folder-only helper; kept for upstream parity"
+    )]
     pub(crate) fn drag_folders(&self, ix: usize) -> Option<Vec<PathBuf>> {
         if self.search_mode {
             let dragged = self.search_drag_items(ix);
