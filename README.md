@@ -83,7 +83,8 @@ Arke was featured in [Ruan Yifeng's tech weekly #420](https://www.ruanyifeng.com
 - Each folder remembers its view and sort.
 - Tabs you can pin or save as workspaces. Split a tab into two panes with one shared preview,
   synchronized browsing and folder compare. Middle-click or Ctrl+click a folder in the sidebar, on
-  Home or in the address bar to open it in a new tab (Ctrl+double-click in the file list).
+  Home or in the address bar to open it in a new tab (Ctrl+double-click in the file list);
+  Ctrl+middle-click opens it and switches to it.
 - The search box sits in the middle of the title bar and searches the active pane. Each pane has
   its own row with Up, its path and its view buttons, so in split view each side keeps its own
   filter.
@@ -245,7 +246,7 @@ Scoop then keeps it up to date (`scoop update arke`), and Arke leaves updating t
 Builds aren't code-signed yet, so SmartScreen may ask for confirmation the first time. Signing
 through SignPath Foundation is on the way, see [Code signing policy](#code-signing-policy).
 
-Arke checks GitHub for a new version at most once a day and only installs one when you say so
+Arke checks GitHub for a new version about once an hour and only installs one when you say so
 (Settings › About). Updates are signed: Arke installs only files signed with its own key. Where
 GitHub is slow, you can set a download route there (see [Privacy](#privacy)).
 
@@ -430,8 +431,12 @@ cargo lint                     # clippy, as strict as CI
 | Path | |
 | --- | --- |
 | `crates/core` | Platform-independent model: listing, sorting, filtering, search, index |
-| `crates/app` | The GPUI app and Windows integration |
+| `crates/formats` | File formats for previews and content search: Office, Markdown, EXIF, text encodings, highlighting |
+| `crates/app` | The GPUI app, and the Windows code that needs it |
+| `crates/platform` | The operating system layer, without the app: file operations, the shell's menus, drives, the Recycle Bin (Windows only so far) |
+| `crates/ui` | The design system and GPUI widgets: theme, icons, motion, text input, popups |
 | `crates/indexd` | The optional background service (MFT and USN journal) |
+| `crates/notes` | Release notes: the changeset format and the changelogs (the What's new page and xtask) |
 | `tools/xtask` | Release tooling: changesets, versioning, packaging, publishing |
 
 Arke doesn't accept pull requests for now, but bug reports and ideas are very welcome as
@@ -464,7 +469,7 @@ signed, and each release is approved by hand before it is signed.
 ## Privacy
 
 Arke doesn't collect or send any data about you or your files. It goes online only to
-check GitHub for a new version (at most once a day, can be turned off in Settings › About), to
+check GitHub for a new version (about once an hour, can be turned off in Settings › About), to
 download one when you choose to install it, and to reach the network shares, SFTP and WebDAV
 locations you open yourself.
 

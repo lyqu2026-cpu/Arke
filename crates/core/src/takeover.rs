@@ -1,8 +1,9 @@
 //! "Open folders in Arke": which File Explorer windows Arke takes over, and the bookkeeping for the
 //! ones it must leave alone.
 //!
-//! The shell side (watching new Explorer windows, reading where they are, closing them) lives in the
-//! app's `win_takeover.rs`; this module only decides from strings, so it can be tested anywhere:
+//! The shell side (watching new Explorer windows, reading where they are, closing them) lives in
+//! arke-platform's `windows/takeover.rs`; this module only decides from strings, so it can be
+//! tested anywhere:
 //! from the folder a window shows ([`classify`]) and, before any window exists, from the command
 //! line of File Explorer's launcher ([`parse_explorer_args`], [`launch_target`]), with the same
 //! answers.
@@ -126,8 +127,21 @@ pub fn route_argument(arg: &str) -> Route {
             filesystem: true,
             stream: false,
         };
-        return classify(parsing, attrs)
-            .map_or_else(|| Route::Explorer(parsing.to_owned()), Route::Arke);
+        // Git Bash and friends pass `E:/notes`; the rest of Arke (and Explorer) want backslashes.
+        // UNC paths are left alone.
+        let drive = !parsing.starts_with(r"\\");
+        // A bare `\\server` (Win+R `\\192.168.1.5`): Arke lists its shares (#676). Only here: an
+        // Explorer window showing one is still left to Explorer ([`classify`]).
+        if let Some(server) = bare_server(parsing) {
+            return Route::Arke(Target::Folder(PathBuf::from(format!(r"\\{server}"))));
+        }
+        let parsing = if drive && parsing.contains('/') {
+            std::borrow::Cow::Owned(parsing.replace('/', "\\"))
+        } else {
+            std::borrow::Cow::Borrowed(parsing)
+        };
+        return classify(&parsing, attrs)
+            .map_or_else(|| Route::Explorer(parsing.to_string()), Route::Arke);
     }
     // `search-ms:...`, `ftp://...`, `ms-settings:`: a scheme, not a relative path.
     let scheme = parsing.split_once(':').is_some_and(|(s, _)| {
@@ -137,6 +151,14 @@ pub fn route_argument(arg: &str) -> Route {
         return Route::Explorer(parsing.to_owned());
     }
     Route::Arke(Target::Folder(PathBuf::from(parsing)))
+}
+
+/// The server's name in a bare `\\server` (or `\\server\`); `None` for anything else, device paths
+/// (`\\?\`, `\\.\`) included.
+fn bare_server(name: &str) -> Option<&str> {
+    let server = name.strip_prefix(r"\\")?.trim_end_matches('\\');
+    (!server.is_empty() && !server.contains(['\\', '/']) && !matches!(server, "?" | "."))
+        .then_some(server)
 }
 
 /// `X:\...` or `\\server\share\...`; not device paths (`\\?\`, `\\.\`) or a bare `\\server`.
@@ -164,18 +186,6 @@ fn inside_archive(name: &str) -> bool {
             .and_then(|e| e.to_str())
             .is_some_and(|e| ARCHIVE_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
     })
-}
-
-/// Whether `path` is `root` or inside it (case-insensitive, whole components only).
-pub fn within(path: &Path, root: &Path) -> bool {
-    let path = path.to_string_lossy();
-    let root = root.to_string_lossy();
-    let root = root.trim_end_matches('\\');
-    if root.is_empty() || path.len() < root.len() || !path.is_char_boundary(root.len()) {
-        return false;
-    }
-    let (head, tail) = path.split_at(root.len());
-    head.eq_ignore_ascii_case(root) && (tail.is_empty() || tail.starts_with('\\'))
 }
 
 /// Whether the window watcher moves an Explorer window showing `target` to Arke. A window that opens
@@ -525,7 +535,7 @@ impl GivenBack {
 
 fn same_target(a: &Target, b: &Target) -> bool {
     match (a, b) {
-        (Target::Folder(a), Target::Folder(b)) => same_path(a, b),
+        (Target::Folder(a), Target::Folder(b)) => crate::path::same(a, b),
         (a, b) => a == b,
     }
 }
@@ -535,7 +545,7 @@ fn same_target(a: &Target, b: &Target) -> bool {
 pub fn allowed_by_test_root(target: &Target, root: Option<&Path>) -> bool {
     match (root, target) {
         (None, _) => true,
-        (Some(root), Target::Folder(path)) => within(path, root),
+        (Some(root), Target::Folder(path)) => crate::path::is_within(path, root),
         (Some(_), _) => false,
     }
 }
@@ -549,7 +559,7 @@ pub fn selected_names(folder: &Path, items: &[String]) -> Vec<String> {
         let (Some(parent), Some(name)) = (item.parent(), item.file_name()) else {
             continue;
         };
-        if !same_path(parent, folder) {
+        if !crate::path::same(parent, folder) {
             continue;
         }
         let name = name.to_string_lossy().into_owned();
@@ -558,22 +568,6 @@ pub fn selected_names(folder: &Path, items: &[String]) -> Vec<String> {
         }
     }
     names
-}
-
-/// Whether `a` and `b` name the same folder: case-insensitive (non-ASCII letters too, as NTFS
-/// compares them), `/` taken as `\`, trailing separators ignored.
-pub fn same_path(a: &Path, b: &Path) -> bool {
-    let a = a.to_string_lossy();
-    let b = b.to_string_lossy();
-    let a = a.trim_end_matches(['\\', '/']);
-    let b = b.trim_end_matches(['\\', '/']);
-    let fold = |s: &str| {
-        s.chars()
-            .map(|c| if c == '/' { '\\' } else { c })
-            .flat_map(char::to_lowercase)
-            .collect::<String>()
-    };
-    a.eq_ignore_ascii_case(b) || fold(a) == fold(b)
 }
 
 /// How long a "leave this one to Explorer" mark stays valid.
@@ -605,7 +599,7 @@ impl Bypass {
         let Some(ix) = self
             .entries
             .iter()
-            .position(|(folder, _)| same_path(folder, location))
+            .position(|(folder, _)| crate::path::same(folder, location))
         else {
             return false;
         };
@@ -618,7 +612,7 @@ impl Bypass {
     pub fn holds(&self, location: &Path, now: Instant) -> bool {
         self.entries
             .iter()
-            .any(|(folder, until)| *until > now && same_path(folder, location))
+            .any(|(folder, until)| *until > now && crate::path::same(folder, location))
     }
 
     /// Number of live marks.
@@ -760,6 +754,15 @@ mod tests {
             arke(folder("docs")),
             "relative stays"
         );
+        // A bare server (Win+R `\\192.168.1.5`, #676): Arke lists its shares.
+        assert_eq!(route_argument(r"\\nas"), arke(folder(r"\\nas")));
+        assert_eq!(
+            route_argument(r"\\192.168.1.5\"),
+            arke(folder(r"\\192.168.1.5"))
+        );
+        for not_a_server in [r"\\?\", r"\\.\", r"\\", r"\\nas\share", r"C:\"] {
+            assert_eq!(bare_server(not_a_server), None, "{not_a_server}");
+        }
         for home in [
             "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}",
             "shell:::{F874310E-B6B7-47DC-BC84-B9E6B38F5903}",
@@ -801,7 +804,6 @@ mod tests {
         );
         assert_eq!(route_argument("ftp://host/x"), explorer("ftp://host/x"));
         assert_eq!(route_argument(r"\\?\C:\x"), explorer(r"\\?\C:\x"));
-        assert_eq!(route_argument(r"\\server"), explorer(r"\\server"));
         assert_eq!(
             route_argument(r"C:\Temp\a.zip\inner"),
             explorer(r"C:\Temp\a.zip\inner")
@@ -815,6 +817,25 @@ mod tests {
     }
 
     #[test]
+    fn forward_slash_drive_paths_are_routed_as_backslash_paths() {
+        let folder = |p: &str| Route::Arke(Target::Folder(PathBuf::from(p)));
+        assert_eq!(route_argument("E:/notes"), folder(r"E:\notes"));
+        assert_eq!(route_argument("E:/a/b c/"), folder(r"E:\a\b c\"));
+        assert_eq!(route_argument(r"E:\a/b"), folder(r"E:\a\b"));
+        assert_eq!(route_argument("E:/"), folder(r"E:\"));
+        // UNC paths keep their shape.
+        assert_eq!(
+            route_argument(r"\server\share\x"),
+            folder(r"\server\share\x")
+        );
+        // Explorer is never handed a forward-slash path.
+        let Route::Explorer(target) = route_argument("E:/a.zip/inner") else {
+            panic!("a path inside an archive goes to Explorer");
+        };
+        assert_eq!(target, r"E:\a.zip\inner");
+    }
+
+    #[test]
     fn what_goes_to_explorer_is_never_taken_back_by_the_watcher() {
         // The Explorer window for these shows the same location; classify (the watcher's rule)
         // leaves it alone.
@@ -822,7 +843,6 @@ mod tests {
             "::{26EE0668-A00A-44D7-9371-BEB064C98683}",
             "shell:NetworkPlacesFolder",
             r"C:\Temp\a.zip\inner",
-            r"\\server",
         ] {
             let Route::Explorer(target) = route_argument(arg) else {
                 panic!("{arg} should go to Explorer");
@@ -830,19 +850,6 @@ mod tests {
             let parsing = target.strip_prefix("shell:").unwrap_or(&target);
             assert_eq!(classify(parsing, ShellAttrs::default()), None, "{arg}");
         }
-    }
-
-    #[test]
-    fn within_matches_whole_components() {
-        let root = Path::new(r"C:\Temp\arke-test");
-        assert!(within(Path::new(r"C:\Temp\arke-test"), root));
-        assert!(within(Path::new(r"c:\temp\ARKE-TEST\sub\x"), root));
-        assert!(within(Path::new(r"C:\Temp\arke-test\"), root));
-        assert!(!within(Path::new(r"C:\Temp\arke-test2"), root));
-        assert!(!within(Path::new(r"C:\Temp"), root));
-        assert!(!within(Path::new(r"D:\Temp\arke-test"), root));
-        assert!(within(Path::new(r"C:\x"), Path::new(r"C:\")));
-        assert!(!within(Path::new(r"C:\x"), Path::new("")));
     }
 
     #[test]
@@ -899,25 +906,7 @@ mod tests {
         assert!(bypass.is_empty());
     }
 
-    #[test]
-    fn same_path_ignores_case_separators_and_trailing_slashes() {
-        assert!(same_path(Path::new(r"C:\Work\"), Path::new(r"c:\WORK")));
-        assert!(same_path(
-            Path::new("C:/Work/Docs"),
-            Path::new(r"C:\work\docs\")
-        ));
-        assert!(same_path(
-            Path::new("D:\\\u{c4}rger"),
-            Path::new("d:\\\u{e4}RGER")
-        ));
-        assert!(!same_path(Path::new(r"C:\Work"), Path::new(r"C:\Work2")));
-        assert!(!same_path(
-            Path::new(r"C:\Work"),
-            Path::new(r"C:\Work\Docs")
-        ));
-    }
-
-    #[allow(
+    #[expect(
         clippy::unnecessary_wraps,
         reason = "compared with what the parser gives, an Option"
     )]

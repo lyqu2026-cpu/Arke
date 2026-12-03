@@ -205,7 +205,7 @@ scoop install arke/arke
 目前还没有代码签名，第一次运行时 SmartScreen 可能会让你确认。通过 SignPath Foundation 的签名
 正在申请中，见[代码签名政策](#代码签名政策)。
 
-Arke 一天最多向 GitHub 检查一次新版本，你同意后才会安装（设置 › 关于）。
+Arke 大约每小时向 GitHub 检查一次新版本，你同意后才会安装（设置 › 关于）。
 
 <details>
 <summary><b>可选的后台服务</b></summary>
@@ -367,8 +367,12 @@ cargo lint                     # clippy，和 CI 一样严格
 | 路径 | |
 | --- | --- |
 | `crates/core` | 和平台无关的部分：列目录、排序、筛选、搜索、索引 |
-| `crates/app` | GPUI 界面和 Windows 集成 |
+| `crates/formats` | 预览和内容搜索用到的文件格式：Office、Markdown、EXIF、文本编码、语法高亮 |
+| `crates/app` | GPUI 界面，以及依赖它的 Windows 代码 |
+| `crates/platform` | 不依赖应用的操作系统层：文件操作、外壳菜单、驱动器、回收站（目前只有 Windows） |
+| `crates/ui` | 设计系统和 GPUI 控件：主题、图标、动画、文本框、弹出窗口 |
 | `crates/indexd` | 可选的后台服务（主文件表和 USN 更改日志） |
+| `crates/notes` | 版本说明：changeset 格式和 changelog（“新功能”页面和 xtask 共用） |
 | `tools/xtask` | 发版工具：changeset、升版、打包、发布 |
 
 Arke 暂时不接受 PR，但非常欢迎用 [issue](https://github.com/Koimsurai/Arke/issues) 报告问题或提建议。
@@ -399,7 +403,7 @@ SignPath Foundation 颁发）。
 ## 隐私
 
 Arke 不会收集或发送任何关于你或你的文件的数据。它只会在这些时候联网：到 GitHub 检查新版本
-（一天最多一次，可在 设置 › 关于 关闭）、在你选择安装时下载新版，以及连接到你自己打开的网络共享、
+（大约每小时一次，可在 设置 › 关于 关闭）、在你选择安装时下载新版，以及连接到你自己打开的网络共享、
 SFTP 和 WebDAV 位置。
 
 如果你所在的地方 GitHub 很慢或连不上，可以在 设置 › 关于 › 更新 › 下载线路 填入你自己选择的镜像

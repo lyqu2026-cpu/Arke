@@ -276,7 +276,7 @@ Die Builds sind noch nicht codesigniert, daher fragt SmartScreen beim ersten Mal
 einer Bestätigung. Die Signierung über die SignPath Foundation ist beantragt, siehe
 [Code-Signing-Richtlinie](#code-signing-richtlinie).
 
-Arke prüft höchstens einmal am Tag auf GitHub auf eine neue Version und installiert eine nur, wenn
+Arke prüft etwa einmal pro Stunde auf GitHub auf eine neue Version und installiert eine nur, wenn
 Sie es sagen (Einstellungen › Info).
 
 <details>
@@ -474,8 +474,12 @@ cargo lint                     # clippy, as strict as CI
 | Pfad | |
 | --- | --- |
 | `crates/core` | Plattformunabhängiges Modell: Auflisten, Sortieren, Filtern, Suche, Index |
-| `crates/app` | Die GPUI-App und die Windows-Integration |
+| `crates/formats` | Dateiformate für Vorschau und Inhaltssuche: Office, Markdown, EXIF, Textkodierungen, Syntaxhervorhebung |
+| `crates/app` | Die GPUI-App und der Windows-Code, der sie braucht |
+| `crates/platform` | Die Betriebssystem-Schicht ohne die App: Dateioperationen, die Kontextmenüs der Shell, Laufwerke, der Papierkorb (bisher nur Windows) |
+| `crates/ui` | Das Designsystem und die GPUI-Bedienelemente: Theme, Symbole, Animationen, Texteingabe, Popups |
 | `crates/indexd` | Der optionale Hintergrunddienst (MFT und USN-Journal) |
+| `crates/notes` | Versionshinweise: das Changeset-Format und die Changelogs (Seite „Neuigkeiten“ und xtask) |
 | `tools/xtask` | Release-Werkzeuge: Changesets, Versionierung, Paketierung, Veröffentlichung |
 
 Arke nimmt vorerst keine Pull Requests an, aber Fehlerberichte und Ideen sind als
@@ -511,7 +515,7 @@ einem getaggten Commit baut, und jede Version wird vor dem Signieren von Hand fr
 ## Datenschutz
 
 Arke erhebt oder sendet keine Daten über Sie oder Ihre Dateien. Es geht nur online, um auf GitHub
-nach einer neuen Version zu suchen (höchstens einmal am Tag, unter Einstellungen › Info abschaltbar),
+nach einer neuen Version zu suchen (etwa einmal pro Stunde, unter Einstellungen › Info abschaltbar),
 um eine herunterzuladen, wenn Sie sich für die Installation entscheiden, und um die
 Netzwerkfreigaben sowie SFTP- und WebDAV-Orte zu erreichen, die Sie selbst öffnen.
 

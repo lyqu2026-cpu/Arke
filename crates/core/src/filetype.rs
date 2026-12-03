@@ -5,7 +5,15 @@
 //! (extension only); only `.exe`, `.lnk` and `.ico`, whose icon is their content, ask the system
 //! about the file, and types the theme doesn't know ask it about the type ([`wants_type_icon`]).
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::SystemTime;
+
+use parking_lot::Mutex;
+
 use crate::entry::{Entry, EntryKind};
+use crate::fs::Fs;
 
 /// Coarse file category for icons, thumbnails and the type column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -87,6 +95,23 @@ pub fn kind_for_extension(ext: &str) -> FileKind {
     }
 }
 
+/// Longest extension [`ext_lowercase`] keeps. The ones [`kind_for_extension`] and
+/// [`crate::dirsize::Category::of_extension`] know are at most 8 bytes.
+pub(crate) const EXT_MAX: usize = 16;
+
+/// `ext` in ASCII lowercase, written into `buf` instead of a new `String`: searches with a
+/// `type:` filter and indexed size counts do this once per item. An extension longer than
+/// [`EXT_MAX`] comes back empty, which is of no known kind either.
+pub(crate) fn ext_lowercase<'a>(ext: &str, buf: &'a mut [u8; EXT_MAX]) -> &'a str {
+    let Some(out) = buf.get_mut(..ext.len()) else {
+        return "";
+    };
+    out.copy_from_slice(ext.as_bytes());
+    out.make_ascii_lowercase();
+    // Lowercasing ASCII bytes keeps UTF-8 valid, so this never falls back.
+    std::str::from_utf8(out).unwrap_or("")
+}
+
 /// Only these ask the system for an icon (for apps, shortcuts and icon files the icon is the
 /// content).
 pub fn wants_system_icon(entry: &Entry) -> bool {
@@ -124,6 +149,130 @@ pub fn can_video_thumbnail(entry: &Entry) -> bool {
         && !entry.is_cloud_placeholder()
         && entry.size > 0
         && kind_for_extension(entry.extension()) == FileKind::Video
+}
+
+/// Office documents (Word, Excel, PowerPoint and the like) get Windows' thumbnail, as File
+/// Explorer shows it: the picture the document carries, or one the installed office suite's
+/// thumbnail provider draws. Without one they keep their icon. Not cloud placeholders: making one
+/// reads the file.
+pub fn can_office_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && matches!(
+            kind_for_extension(entry.extension()),
+            FileKind::Document | FileKind::Spreadsheet | FileKind::Presentation
+        )
+}
+
+/// MPEG transport stream packets are this long; each starts with [`TS_SYNC`].
+const TS_PACKET: usize = 188;
+/// The sync byte that starts every transport stream packet.
+const TS_SYNC: u8 = 0x47;
+/// Bytes read to tell a transport stream: the start of the first three packets.
+pub const TS_SNIFF: u64 = (2 * TS_PACKET + 1) as u64;
+
+/// A `.ts` file may be TypeScript source or a video (an MPEG transport stream, as TV recorders
+/// and screen recorders save): only its first bytes tell ([`is_transport_stream`]). Like
+/// [`can_video_thumbnail`], never an online-only file. Big enough to hold three packets' starts.
+pub fn maybe_transport_stream(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size >= TS_SNIFF
+        && entry.extension() == "ts"
+}
+
+/// Whether a file's first [`TS_SNIFF`] bytes are an MPEG transport stream's: the sync byte at the
+/// start of the first three packets (TypeScript source would need a `G` at exactly those three
+/// places).
+pub fn is_transport_stream(head: &[u8]) -> bool {
+    head.len() >= TS_SNIFF as usize && (0..3).all(|packet| head[packet * TS_PACKET] == TS_SYNC)
+}
+
+/// A `.ts` file as listed: path, modified time, size. A file saved again is looked at again.
+type TsKey = (PathBuf, Option<SystemTime>, u64);
+/// `.ts` files already looked at ([`sniffed_kind`]): whether each is a transport stream.
+static TS_SEEN: LazyLock<Mutex<HashMap<TsKey, bool>>> = LazyLock::new(Mutex::default);
+/// Forgotten past this many.
+const TS_SEEN_MAX: usize = 4096;
+
+fn ts_key(path: &Path, entry: &Entry) -> TsKey {
+    (path.to_path_buf(), entry.modified, entry.size)
+}
+
+/// The file's kind, reading the first bytes of a `.ts` file to tell a recording (D703); other
+/// files by extension, as [`file_kind`]. Remembered for [`known_kind`]. Background threads only.
+pub fn sniffed_kind(fs: &dyn Fs, path: &Path, entry: &Entry) -> FileKind {
+    if !maybe_transport_stream(entry) {
+        return file_kind(entry);
+    }
+    let key = ts_key(path, entry);
+    let seen = TS_SEEN.lock().get(&key).copied();
+    let stream = seen.unwrap_or_else(|| {
+        let stream = fs
+            .read_head(path, TS_SNIFF)
+            .is_ok_and(|head| is_transport_stream(&head));
+        let mut seen = TS_SEEN.lock();
+        if seen.len() >= TS_SEEN_MAX {
+            seen.clear();
+        }
+        seen.insert(key, stream);
+        stream
+    });
+    if stream {
+        FileKind::Video
+    } else {
+        file_kind(entry)
+    }
+}
+
+/// The file's kind as far as it is known without reading it: a `.ts` file is a video once
+/// [`sniffed_kind`] found it to be one (its thumbnail or preview was loaded), else code. Safe on
+/// the UI thread.
+pub fn known_kind(path: &Path, entry: &Entry) -> FileKind {
+    if maybe_transport_stream(entry) && TS_SEEN.lock().get(&ts_key(path, entry)) == Some(&true) {
+        FileKind::Video
+    } else {
+        file_kind(entry)
+    }
+}
+
+/// Audio files get the cover art they hold as their thumbnail, from Windows like a video's frame
+/// (in the same separate process); one without cover art keeps its icon. Not cloud placeholders:
+/// reading the cover would download the file.
+pub fn can_audio_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && kind_for_extension(entry.extension()) == FileKind::Audio
+}
+
+/// A design file that carries a picture of itself (#365), read by `arke_core::design` without
+/// asking Windows' thumbnail handlers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DesignFile {
+    /// Photoshop (`.psd`, `.psb`): the thumbnail among its image resources.
+    Photoshop,
+    /// Illustrator (`.ai`): the thumbnail in its XMP metadata.
+    Illustrator,
+}
+
+/// Which design file a lowercase extension is, if it is one that carries a thumbnail.
+pub fn design_file(ext: &str) -> Option<DesignFile> {
+    match ext {
+        "psd" | "psb" => Some(DesignFile::Photoshop),
+        "ai" => Some(DesignFile::Illustrator),
+        _ => None,
+    }
+}
+
+/// Design files get the thumbnail they carry: only the part of the file that holds it is read, so
+/// there is no size limit. Not cloud placeholders: reading would download the file.
+pub fn can_design_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && design_file(entry.extension()).is_some()
 }
 
 /// Largest PDF whose first page is rendered as a thumbnail. Windows' renderer reads the page tree
@@ -168,8 +317,75 @@ mod tests {
         assert!(!default_icon_is_the_file(""));
     }
 
+    #[test]
+    fn lowercases_extensions_without_allocating() {
+        let mut buf = [0; EXT_MAX];
+        assert_eq!(ext_lowercase("JPG", &mut buf), "jpg");
+        assert_eq!(ext_lowercase("Markdown", &mut buf), "markdown");
+        assert_eq!(ext_lowercase("", &mut buf), "");
+        assert_eq!(
+            ext_lowercase("\u{c9}T\u{c9}", &mut buf),
+            "\u{c9}t\u{c9}",
+            "only ASCII changes"
+        );
+        assert_eq!(
+            ext_lowercase(&"X".repeat(EXT_MAX), &mut buf),
+            "x".repeat(EXT_MAX)
+        );
+        assert_eq!(ext_lowercase(&"x".repeat(EXT_MAX + 1), &mut buf), "");
+    }
+
     fn file(name: &str, size: u64) -> Entry {
         Entry::new(name, EntryKind::File, size, None, 0)
+    }
+
+    /// Office documents ask Windows for a thumbnail; not empty ones, cloud placeholders or PDFs
+    /// (which Arke renders itself).
+    #[test]
+    fn office_documents_ask_windows() {
+        assert!(can_office_thumbnail(&file("Report.DOCX", 1000)));
+        assert!(can_office_thumbnail(&file("old.doc", 1000)));
+        assert!(can_office_thumbnail(&file("sheet.xlsx", 1000)));
+        assert!(can_office_thumbnail(&file("deck.pptx", 1000)));
+        assert!(!can_office_thumbnail(&file("empty.docx", 0)));
+        assert!(!can_office_thumbnail(&file("paper.pdf", 1000)));
+        assert!(!can_office_thumbnail(&file("notes.txt", 1000)));
+        assert!(!can_office_thumbnail(&Entry::new(
+            "a.docx",
+            EntryKind::File,
+            1000,
+            None,
+            0x40_0000
+        )));
+    }
+
+    /// `.ts` is TypeScript or a video: only big enough local files are looked at, and only a
+    /// sync byte at the start of each of the first three packets makes it a video.
+    #[test]
+    fn transport_streams_are_told_from_typescript() {
+        assert!(maybe_transport_stream(&file("Recording.TS", 10_000)));
+        assert!(!maybe_transport_stream(&file("app.ts", 100)));
+        assert!(!maybe_transport_stream(&file("clip.mp4", 10_000)));
+        assert!(!maybe_transport_stream(&Entry::new(
+            "rec.ts",
+            EntryKind::File,
+            10_000,
+            None,
+            0x40_0000
+        )));
+
+        let mut stream = vec![0xff; 3 * 188];
+        for packet in 0..3 {
+            stream[packet * 188] = 0x47;
+        }
+        assert!(is_transport_stream(&stream));
+        assert!(is_transport_stream(&stream[..TS_SNIFF as usize]));
+        assert!(!is_transport_stream(&stream[..TS_SNIFF as usize - 1]));
+        stream[376] = 0;
+        assert!(!is_transport_stream(&stream));
+
+        let source = "import { a } from './a';\n".repeat(20);
+        assert!(!is_transport_stream(source.as_bytes()));
     }
 
     /// OneDrive online-only files: no thumbnail and no system icon (both read the content,
@@ -202,6 +418,31 @@ mod tests {
         assert!(!can_video_thumbnail(&online_only));
         let dir = Entry::new("clips.mp4", EntryKind::Dir, 0, None, 0);
         assert!(!can_video_thumbnail(&dir));
+    }
+
+    /// Audio files with content are asked for their cover art; design files for the thumbnail
+    /// they carry, however large they are. Neither when online-only.
+    #[test]
+    fn audio_and_design_files_get_their_own_pictures() {
+        assert!(can_audio_thumbnail(&file("Song.MP3", 1000)));
+        assert!(can_audio_thumbnail(&file("album.flac", 1000)));
+        assert!(!can_audio_thumbnail(&file("song.mp3", 0)));
+        assert!(!can_audio_thumbnail(&file("clip.mp4", 1000)));
+        assert!(can_design_thumbnail(&file("Poster.PSD", 1000)));
+        assert!(can_design_thumbnail(&file("big.psb", 8 << 30)));
+        assert!(can_design_thumbnail(&file("logo.ai", 1000)));
+        assert!(!can_design_thumbnail(&file("logo.ai", 0)));
+        assert!(!can_design_thumbnail(&file("logo.eps", 1000)));
+        assert_eq!(design_file("psb"), Some(DesignFile::Photoshop));
+        assert_eq!(design_file("ai"), Some(DesignFile::Illustrator));
+        assert_eq!(design_file("png"), None);
+        for name in ["song.mp3", "logo.ai"] {
+            let online_only = Entry::new(name, EntryKind::File, 1000, None, 0x40_0000);
+            assert!(!can_audio_thumbnail(&online_only));
+            assert!(!can_design_thumbnail(&online_only));
+        }
+        let dir = Entry::new("covers.psd", EntryKind::Dir, 0, None, 0);
+        assert!(!can_design_thumbnail(&dir));
     }
 
     /// PDFs with content get a first-page thumbnail, unless online-only or huge.

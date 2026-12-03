@@ -270,7 +270,7 @@ As versões ainda não têm assinatura de código, então o SmartScreen pode ped
 primeira vez. A assinatura pela SignPath Foundation está em andamento, veja a
 [política de assinatura de código](#política-de-assinatura-de-código).
 
-O Arke consulta o GitHub por uma nova versão no máximo uma vez por dia e só instala uma quando você
+O Arke consulta o GitHub por uma nova versão cerca de uma vez por hora e só instala uma quando você
 mandar (Configurações › Sobre).
 
 <details>
@@ -462,8 +462,12 @@ cargo lint                     # clippy, as strict as CI
 | Caminho | |
 | --- | --- |
 | `crates/core` | Modelo independente de plataforma: listagem, ordenação, filtragem, pesquisa, índice |
-| `crates/app` | O aplicativo GPUI e a integração com o Windows |
+| `crates/formats` | Formatos de arquivo para a pré-visualização e a busca no conteúdo: Office, Markdown, EXIF, codificações de texto, realce de sintaxe |
+| `crates/app` | O aplicativo GPUI e o código do Windows que depende dele |
+| `crates/platform` | A camada do sistema operacional, sem o aplicativo: operações com arquivos, os menus do shell, unidades, a Lixeira (por enquanto só Windows) |
+| `crates/ui` | O sistema de design e os controles GPUI: tema, ícones, animações, campo de texto, pop-ups |
 | `crates/indexd` | O serviço opcional em segundo plano (MFT e journal USN) |
+| `crates/notes` | Notas da versão: o formato dos changesets e os changelogs (a página Novidades e o xtask) |
 | `tools/xtask` | Ferramentas de lançamento: changesets, versionamento, empacotamento, publicação |
 
 Por enquanto, o Arke não aceita pull requests, mas relatos de bugs e ideias são muito bem-vindos
@@ -497,7 +501,7 @@ partir de um commit com tag, e cada versão é aprovada manualmente antes de ser
 ## Privacidade
 
 O Arke não coleta nem envia nenhum dado sobre você ou seus arquivos. Ele só se conecta à internet
-para consultar o GitHub por uma nova versão (no máximo uma vez por dia, pode ser desativado em
+para consultar o GitHub por uma nova versão (cerca de uma vez por hora, pode ser desativado em
 Configurações › Sobre), para baixar uma quando você escolhe instalá-la e para acessar os
 compartilhamentos de rede e os locais SFTP e WebDAV que você mesmo abre.
 
