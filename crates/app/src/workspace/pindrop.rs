@@ -213,8 +213,8 @@ pub(crate) fn action_label() -> SharedString {
     t!(key).into_owned().into()
 }
 
-/// Whether a drag carries something the favorites can add: folders (as the drop policy says), a
-/// tab showing one, a favorite.
+/// Whether a drag carries something the favorites can add: files or folders (as the drop
+/// policy says), a tab showing one, a favorite.
 pub(super) trait PinDrag: 'static {
     fn adds(&self, ws: &Workspace, cx: &App) -> bool;
 
@@ -263,8 +263,9 @@ impl PinDrag for ExternalPaths {
     }
 }
 
-/// Whether the paths another program drags are all folders, as far as [`check_folders`] has found
-/// out: [`Folders::Unknown`] until it has answered for these very paths.
+/// Whether the paths another program drags are all on disk (files or folders: both pin),
+/// as far as [`check_folders`] has found out: [`Folders::Unknown`] until it has answered
+/// for these very paths.
 pub(crate) fn external_folders(paths: &[PathBuf], cx: &App) -> Folders {
     let checked = cx
         .try_global::<PinDrop>()
@@ -278,8 +279,8 @@ pub(crate) fn external_folders(paths: &[PathBuf], cx: &App) -> Folders {
     }
 }
 
-/// A drag from another program is over a place that may add its folders to the favorites: finds
-/// out which of its `paths` are folders, in the background, once per drag (the answer is kept
+/// A drag from another program is over a place that may add its paths to the favorites: finds
+/// out which of its `paths` are on disk, in the background, once per drag (the answer is kept
 /// until the drag ends, [`clear`]). A drag too long to check stays unknown, and adds nothing.
 pub(crate) fn check_folders(paths: Vec<PathBuf>, fs: Arc<dyn arke_core::Fs>, cx: &mut App) {
     if paths.len() > CHECK_CAP {
@@ -321,11 +322,12 @@ pub(crate) fn check_folders(paths: Vec<PathBuf>, fs: Arc<dyn arke_core::Fs>, cx:
     .detach();
 }
 
-/// The folders among `paths` (a drive root counts), in order. Reads metadata: off the UI thread.
+/// The paths among `paths` that are on disk (a drive root counts), in order. Reads metadata:
+/// off the UI thread. Fork: files pin too, not just folders.
 fn folders_among(fs: &dyn arke_core::Fs, paths: &[PathBuf]) -> Vec<PathBuf> {
     paths
         .iter()
-        .filter(|p| p.parent().is_none() || fs.stat(p).is_ok_and(|e| e.is_dir_like()))
+        .filter(|p| p.parent().is_none() || fs.stat(p).is_ok())
         .cloned()
         .collect()
 }

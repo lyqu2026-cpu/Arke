@@ -81,7 +81,7 @@ impl Sidebar {
                 row
             })
             .children(mark)
-            .with_file_drop(Workspace::favorite_drop_place(path, false, ix, self.workspace.clone()), cx)
+            .with_file_drop(Workspace::favorite_drop_place(path, false, ix, self.workspace.clone(), cx), cx)
             .on_drag_move(
                 self.on_window(move |this, e: &DragMoveEvent<DraggedTab>, _, cx| {
                     this.pin_hover(PinArea::List, ix, e, cx);
@@ -547,6 +547,16 @@ pub(in crate::workspace) fn favorite_tiles(
     tiles_of(&store.read(cx).settings, places)
 }
 
+/// The icon for a file favorite: its kind's glyph, or the folder icon for an unknown kind.
+/// Fork: files pin too, and a file tile shouldn't wear a folder's icon.
+fn file_favorite_icon(path: &Path) -> Icon {
+    let ext = path
+        .extension()
+        .map_or(String::new(), |e| e.to_string_lossy().to_ascii_lowercase());
+    let kind = arke_core::filetype::kind_for_extension(&ext);
+    crate::theme::file_glyph(kind).map_or(Icon::Folder, |(icon, _)| icon)
+}
+
 /// [`favorite_tiles`] from the settings, for a caller that holds the places borrowed.
 fn tiles_of(
     settings: &crate::settings::Settings,
@@ -565,9 +575,9 @@ fn tiles_of(
             let icon = match places.iter().find(|p| p.path == path) {
                 Some(p) => place_icon(p.kind),
                 // Neither a known folder nor a listed drive: drive roots (e.g. an unplugged USB
-                // stick) get the drive icon, the rest a folder.
+                // stick) get the drive icon, a file its kind's glyph, the rest a folder.
                 None if path.parent().is_none() => Icon::Drive,
-                None => Icon::Folder,
+                None => file_favorite_icon(&path),
             };
             (path, label, icon)
         })
@@ -583,6 +593,7 @@ impl Workspace {
         tile: bool,
         ix: usize,
         ws: gpui::WeakEntity<Self>,
+        cx: &App,
     ) -> DropPlace {
         let (list, edges, area) = if tile {
             (pindrop::TILES, Edges::LeftRight, PinArea::Tiles)
@@ -590,7 +601,22 @@ impl Workspace {
             (pindrop::LIST, Edges::TopBottom, PinArea::List)
         };
         let side = if tile { "tile" } else { "row" };
-        DropPlace::folder(path, Role::Favorite, Self::tab_target(&ws))
+        // Fork: a file favorite is no place to drop into — only its thin edges add beside
+        // it — so it gets no dest; the middle then refuses instead of moving into the file.
+        // Read off the workspace's fs (the tests' fake one too), not the real disk.
+        let is_file = ws.upgrade().is_some_and(|ws| {
+            ws.read(cx)
+                .services
+                .fs
+                .stat(path)
+                .is_ok_and(|e| !e.is_dir_like())
+        });
+        let place = if is_file {
+            DropPlace::new(DropTarget::Folder(Role::Favorite), Self::tab_target(&ws))
+        } else {
+            DropPlace::folder(path, Role::Favorite, Self::tab_target(&ws))
+        };
+        place
             .edges(edges)
             .item(list, ix)
             .key(format!("fav-{side}-{ix}:{}", path.display()))

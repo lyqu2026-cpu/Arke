@@ -263,7 +263,7 @@ impl Sidebar {
             })
             .child(glyph)
             .child(name)
-            .with_file_drop(Workspace::favorite_drop_place(path, true, ix, self.workspace.clone()), cx)
+            .with_file_drop(Workspace::favorite_drop_place(path, true, ix, self.workspace.clone(), cx), cx)
             // Drag to reorder (live, see `tile_drag_shell`) or onto the list below.
             .on_drag(dragged, move |dragged, grab, _, cx| {
                 start_pin_drag(&workspace, dragged, grab, cx)

@@ -124,7 +124,7 @@ impl DraggedFiles {
             .map_or_default(|e| e.read(cx).dragged(self.ix, self.parent_column).paths)
     }
 
-    /// The dragged paths if they are all folders (they can go on the sidebar), else `None`.
+    /// The dragged paths if they can all go on the sidebar (files or folders), else `None`.
     pub(crate) fn folders(&self, cx: &App) -> Option<Vec<PathBuf>> {
         if self.shelf.is_some() {
             return None;
@@ -163,7 +163,7 @@ impl DraggedFiles {
 #[derive(Default)]
 pub(crate) struct Dragged {
     pub(crate) paths: Vec<PathBuf>,
-    /// The paths if they are all folders.
+    /// The paths if they can all go on the sidebar (files or folders).
     pub(crate) folders: Option<Vec<PathBuf>>,
     /// The paths with whether each is a folder.
     pub(crate) items: Vec<(PathBuf, bool)>,
@@ -2055,7 +2055,8 @@ impl Explorer {
             };
             return Dragged {
                 paths: vec![path.clone()],
-                folders: is_dir.then(|| vec![path.clone()]),
+                // Fork: files pin too.
+                folders: Some(vec![path.clone()]),
                 items: vec![(path, is_dir)],
             };
         }
@@ -2090,12 +2091,12 @@ impl Explorer {
         }
     }
 
-    /// [`Self::drag_paths`] if every one is a folder.
+    /// [`Self::drag_paths`] if every one can go on the sidebar (files or folders).
+    /// Fork: files pin too, not just folders.
     pub(crate) fn drag_folders(&self, ix: usize) -> Option<Vec<PathBuf>> {
         if self.search.mode {
             let dragged = self.search_drag_items(ix);
-            return (!dragged.is_empty() && dragged.iter().all(|(_, is_dir)| *is_dir))
-                .then(|| dragged.into_iter().map(|(p, _)| p).collect());
+            return (!dragged.is_empty()).then(|| dragged.into_iter().map(|(p, _)| p).collect());
         }
         let (model, view) = (self.model.as_ref()?, self.view()?);
         let at = view.get(ix)?;
@@ -2106,10 +2107,11 @@ impl Explorer {
         } else {
             vec![at]
         };
-        dragged
-            .iter()
-            .all(|e| e.is_dir_like())
-            .then(|| dragged.iter().map(|e| model.path.join(&*e.name)).collect())
+        // Fork: files pin too, so any dragged item counts, not just folders.
+        if dragged.is_empty() {
+            return None;
+        }
+        Some(dragged.iter().map(|e| model.path.join(&*e.name)).collect())
     }
 
     /// What to build the drag image from for item `ix`, the one under the cursor.

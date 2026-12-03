@@ -91,11 +91,12 @@
 //! - A folder target in the favorites (a tile or a pinned row) takes a drop into the folder, like
 //!   any folder. Only thin bands at an item's edges ([`Zone::EdgeBefore`], [`Zone::EdgeAfter`]),
 //!   the gaps between items, the Favorites heading and the "Add to favorites" slot
-//!   ([`Target::FavoritesGap`]) add the dragged folders to the favorites there. How thick the bands
-//!   are is the view's business.
-//! - Only folders are added. If any dragged item is not a folder, or it is not known yet whether
-//!   they are ([`Folders::Unknown`]: the feedback mustn't promise an insertion the drop may not
-//!   do), nothing is inserted: an edge drops into the folder, and a gap takes nothing.
+//!   ([`Target::FavoritesGap`]) add the dragged files or folders to the favorites there. How
+//!   thick the bands are is the view's business.
+//! - Only files and folders on disk are added. If any dragged item is not one, or it is not
+//!   known yet whether they are ([`Folders::Unknown`]: the feedback mustn't promise an
+//!   insertion the drop may not do), nothing is inserted: an edge drops into the folder, and
+//!   a gap takes nothing.
 //! - Paths in the temp folder are never added: they are gone once the program that put them there
 //!   is done.
 //! - Over the Recycle Bin row (always last in the pinned list) the edges add above it.
@@ -686,7 +687,8 @@ fn files(input: &DropInput<'_>) -> DropDecision {
     }
 }
 
-/// The dragged items can join the favorites: folders on disk, all of them, known to be.
+/// The dragged items can join the favorites: files or folders on disk, all of them, known
+/// to be. Fork: files pin too, not just folders.
 fn can_pin(input: &DropInput<'_>) -> bool {
     matches!(
         input.source,
@@ -1683,14 +1685,14 @@ mod tests {
                 takes(MOVE, INTO, MOVE_TO).springs(SpringAction::Open),
             ),
             (
-                "not yet known to be folders: into the favorite",
+                "not yet known to be files or folders: into the favorite",
                 drag(External, FAV)
                     .folders(Folders::Unknown)
                     .zone(Zone::EdgeAfter),
                 takes(MOVE, INTO, MOVE_TO).springs(SpringAction::Open),
             ),
             (
-                "another program's folders at an edge are added",
+                "another program's files or folders at an edge are added",
                 drag(External, FAV)
                     .folders(Folders::All)
                     .zone(Zone::EdgeAfter),

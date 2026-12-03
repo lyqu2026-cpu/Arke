@@ -647,8 +647,14 @@ impl Workspace {
                 .is_none_or(|here| !crate::explorer::same_folder(here, path))
     }
 
+    /// Whether `path` is a file on disk: a favorite that opens instead of navigating.
+    /// Fork: a real fs check, not the extension-name guess the old favorites used.
+    pub(super) fn path_is_file(&self, path: &Path) -> bool {
+        self.services.fs.stat(path).is_ok_and(|e| !e.is_dir_like())
+    }
+
     /// Middle click on a folder in the sidebar: a new tab in the background, in front with Ctrl
-    /// (#591).
+    /// (#591). Fork: a file favorite opens the file instead.
     pub(super) fn open_middle_clicked(
         &mut self,
         path: PathBuf,
@@ -656,12 +662,18 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.path_is_file(&path) {
+            let view = self.active_view().clone();
+            view.update(cx, |e, cx| e.open_file(path, cx));
+            return;
+        }
         let at = self.tabs.len();
         self.open_folder_tab(path, at, modifiers.control, window, cx);
     }
 
     /// A click on a folder in the sidebar: opens it here, or with Ctrl in a new tab, in the
     /// background or with Shift too in front, as a link in a browser (#291).
+    /// Fork: a file favorite opens the file instead of navigating to it.
     pub(super) fn open_clicked(
         &mut self,
         path: PathBuf,
@@ -669,6 +681,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.path_is_file(&path) {
+            let view = self.active_view().clone();
+            view.update(cx, |e, cx| e.open_file(path, cx));
+            return;
+        }
         if modifiers.control {
             let at = self.tabs.len();
             self.open_folder_tab(path, at, modifiers.shift, window, cx);
