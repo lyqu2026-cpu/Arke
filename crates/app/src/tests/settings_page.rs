@@ -473,6 +473,9 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
 #[cfg(windows)]
 #[gpui::test]
 fn uninstall_asks_before_removing(cx: &mut TestAppContext) {
+    // The fork is always portable, so the About page would hide the remove button;
+    // this test runs as if it were not portable, to reach the dialog.
+    let _not_portable = crate::paths::non_portable_for_test();
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");

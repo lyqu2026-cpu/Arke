@@ -68,7 +68,37 @@ pub fn portable_dir() -> Option<&'static Path> {
 
 /// Whether this copy of Arke keeps its files next to its exe. Always true for the fork.
 pub fn is_portable() -> bool {
+    // Test-only override, below: a test can run as if it were not portable.
+    if NON_PORTABLE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) {
+        return false;
+    }
     portable_dir().is_some()
+}
+
+/// Test-only: a test can run this process as if it were not a portable copy, so it can
+/// reach the UI a portable copy hides — the About page's uninstall card (#345). The fork
+/// is always portable in production, so without this the uninstall dialog is unreachable
+/// in tests. Always compiled, because the app crate's tests link this crate without
+/// `cfg(test)`; only tests call it, and in production the flag stays off.
+static NON_PORTABLE_FOR_TEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Test-only: pretend this copy is not portable until the returned guard drops, so the
+/// About page shows its uninstall card. Hold the guard for the whole test; dropping it
+/// restores portable mode.
+#[must_use]
+pub fn non_portable_for_test() -> NonPortableGuard {
+    NON_PORTABLE_FOR_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
+    NonPortableGuard
+}
+
+/// Test-only: restores portable mode when dropped.
+pub struct NonPortableGuard;
+
+impl Drop for NonPortableGuard {
+    fn drop(&mut self) {
+        NON_PORTABLE_FOR_TEST.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// Fork: always `Some(exe_dir\data)`. Upstream's version only returned it when a `data`

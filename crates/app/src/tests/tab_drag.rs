@@ -533,6 +533,7 @@ fn folders_and_tabs_dragged_onto_the_favorites_are_added_where_the_mark_shows(
         Some(vec![
             p(r"C:\a"),
             p(r"C:\t"),
+            p(r"C:\f\x.txt"),
             p(r"C:\f\one"),
             p(r"C:\b"),
             p(r"C:\c")
@@ -690,9 +691,16 @@ fn files_from_explorer_dropped_on_a_tile_edge_are_added_once_checked(cx: &mut Te
         s.favorites = Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\c")]);
     });
 
-    // Let go on the edge without waiting for the hover check.
+    // Let go on the edge without waiting for the hover check: enter the drag and drop
+    // at once, with no Pending moves, so the check never starts and the edge still
+    // takes the file into the folder. (explorer_drag pumps the executor, which lets
+    // the check answer first — then the file would be added instead of moved.)
     let edge = left_edge(cx, "tile-slot-1");
-    explorer_drag(cx, &[r"C:\f\x.txt"], edge);
+    let paths = ExternalPaths(vec![p(r"C:\f\x.txt")].into());
+    cx.simulate_event(FileDropEvent::Entered {
+        position: edge,
+        paths,
+    });
     cx.simulate_event(FileDropEvent::Submit {
         position: edge + point(px(1.), px(0.)),
     });

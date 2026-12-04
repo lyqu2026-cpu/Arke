@@ -1012,6 +1012,9 @@ fn tab_brings_the_control_into_view(cx: &mut TestAppContext) {
 /// Tab and Shift+Tab stay in the "Remove Arke" dialog over Settings (#322).
 #[gpui::test]
 fn tab_stays_in_the_remove_dialog(cx: &mut TestAppContext) {
+    // The fork is always portable, so the About page would hide the remove button;
+    // this test runs as if it were not portable, to reach the dialog.
+    let _not_portable = crate::paths::non_portable_for_test();
     let (_ws, cx) = window(cx);
     cx.dispatch_action(crate::workspace::OpenSettings);
     let t = tree(cx);
