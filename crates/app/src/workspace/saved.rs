@@ -811,13 +811,6 @@ fn field(input: &Entity<TextInput>, window: &Window, cx: &App) -> impl IntoEleme
         .min_w_0()
 }
 
-pub(super) fn error_text(error: SharedString) -> impl IntoElement {
-    div()
-        .text_size(theme::fs_12())
-        .text_color(theme::danger())
-        .child(error)
-}
-
 /// A saved workspace's rename and delete buttons: 24 px icon buttons with their tooltip.
 fn row_button(
     id: impl Into<gpui::ElementId>,

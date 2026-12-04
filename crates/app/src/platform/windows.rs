@@ -2142,20 +2142,26 @@ fn open_namespace_item(parsing: &str) -> bool {
             return false;
         }
         let mut var = VARIANT::default();
-        // SAFETY: var is zeroed (VT_EMPTY); the array is filled with the PIDL's bytes and handed
-        // to var, which owns it from here (VariantClear frees it).
-        let filled = unsafe {
-            let mut data: *mut core::ffi::c_void = std::ptr::null_mut();
-            if SafeArrayAccessData(array, &raw mut data).is_err() {
-                false
-            } else {
-                std::ptr::copy_nonoverlapping(pidl.cast::<u8>(), data.cast::<u8>(), size as usize);
-                let _ = SafeArrayUnaccessData(array);
-                let inner = &mut *var.Anonymous.Anonymous;
+        let mut data: *mut core::ffi::c_void = std::ptr::null_mut();
+        // SAFETY: the array was created above; data is an out pointer for its bytes.
+        let filled = if unsafe { SafeArrayAccessData(array, &raw mut data) }.is_err() {
+            false
+        } else {
+            // SAFETY: data points to `size` bytes of the locked array; pidl holds `size` bytes.
+            unsafe {
+                std::ptr::copy_nonoverlapping(pidl.cast::<u8>(), data.cast::<u8>(), size as usize)
+            };
+            // SAFETY: the array was locked by SafeArrayAccessData above.
+            let _ = unsafe { SafeArrayUnaccessData(array) };
+            // SAFETY: var is zeroed (VT_EMPTY); taking its anonymous union to hand it the array.
+            let inner = unsafe { &mut *var.Anonymous.Anonymous };
+            // SAFETY: inner is the union just taken from the zeroed var; setting its tag and
+            // array pointer makes var own the array.
+            unsafe {
                 inner.vt = VT_ARRAY | VT_UI1;
                 inner.Anonymous.parray = array;
-                true
             }
+            true
         };
         if !filled {
             // SAFETY: the array was created above and var never took it.

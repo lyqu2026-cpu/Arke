@@ -330,15 +330,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         // Fork: a file favorite card opens the file; Home stays.
+        let places = Arc::clone(&self.active_view().read(cx).places);
         if let Some(path) = match event {
             HomeEvent::OpenFolder(path) | HomeEvent::OpenInNewTab { path, .. } => Some(path),
             _ => None,
-        } {
-            if self.path_is_file(path) {
-                let view = self.active_view().clone();
-                view.update(cx, |e, cx| e.open_file(path.clone(), cx));
-                return;
-            }
+        } && super::sidebar::favorite_is_file(path, &places)
+        {
+            let view = self.active_view().clone();
+            view.update(cx, |e, cx| e.open_file(path.clone(), cx));
+            return;
         }
         // Middle or Ctrl+click: a new tab, in the background (Home stays) or in front.
         if let HomeEvent::OpenInNewTab { path, activate } = event {

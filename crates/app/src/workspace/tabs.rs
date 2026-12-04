@@ -2,6 +2,7 @@
 //! them, and opening the folders clicked in the sidebar.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use arke_core::NavKind;
@@ -647,12 +648,6 @@ impl Workspace {
                 .is_none_or(|here| !crate::explorer::same_folder(here, path))
     }
 
-    /// Whether `path` is a file on disk: a favorite that opens instead of navigating.
-    /// Fork: a real fs check, not the extension-name guess the old favorites used.
-    pub(super) fn path_is_file(&self, path: &Path) -> bool {
-        self.services.fs.stat(path).is_ok_and(|e| !e.is_dir_like())
-    }
-
     /// Middle click on a folder in the sidebar: a new tab in the background, in front with Ctrl
     /// (#591). Fork: a file favorite opens the file instead.
     pub(super) fn open_middle_clicked(
@@ -662,7 +657,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.path_is_file(&path) {
+        let places = Arc::clone(&self.active_view().read(cx).places);
+        if super::sidebar::favorite_is_file(&path, &places) {
             let view = self.active_view().clone();
             view.update(cx, |e, cx| e.open_file(path, cx));
             return;
@@ -681,7 +677,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.path_is_file(&path) {
+        let places = Arc::clone(&self.active_view().read(cx).places);
+        if super::sidebar::favorite_is_file(&path, &places) {
             let view = self.active_view().clone();
             view.update(cx, |e, cx| e.open_file(path, cx));
             return;

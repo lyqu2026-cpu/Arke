@@ -257,7 +257,7 @@ mod tests {
         // The log lives in the fork's portable data dir next to the exe, not under
         // %LOCALAPPDATA% as upstream's test assumes; parent and child are the same
         // binary, so they share the path.
-        let log = crate::settings::data_dir()
+        let log = crate::paths::data_dir()
             .expect("a data dir next to the test binary")
             .join("arke.log");
         // A previous run's lines would pass the test without the child writing any.

@@ -430,7 +430,6 @@ impl Workspace {
                         at = match st.insert_pin(path, at, &places) {
                             PinSlot::Tile(ix) => PinSlot::Tile(ix + 1),
                             PinSlot::List(ix) => PinSlot::List(ix + 1),
-                            PinSlot::Group(g, ix) => PinSlot::Group(g, ix + 1),
                         };
                     }
                 },

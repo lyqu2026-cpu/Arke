@@ -547,14 +547,31 @@ pub(in crate::workspace) fn favorite_tiles(
     tiles_of(&store.read(cx).settings, places)
 }
 
-/// The icon for a file favorite: its kind's glyph, or the folder icon for an unknown kind.
-/// Fork: files pin too, and a file tile shouldn't wear a folder's icon.
-fn file_favorite_icon(path: &Path) -> Icon {
+/// The file glyph for `path`'s extension, if it has a known file kind.
+fn file_glyph_for(path: &Path) -> Option<Icon> {
     let ext = path
         .extension()
         .map_or(String::new(), |e| e.to_string_lossy().to_ascii_lowercase());
     let kind = arke_core::filetype::kind_for_extension(&ext);
-    crate::theme::file_glyph(kind).map_or(Icon::Folder, |(icon, _)| icon)
+    crate::theme::file_glyph(kind).map(|(icon, _)| icon)
+}
+
+/// The icon for a file favorite: its kind's glyph, or the folder icon for an unknown kind.
+/// Fork: files pin too, and a file tile shouldn't wear a folder's icon.
+fn file_favorite_icon(path: &Path) -> Icon {
+    file_glyph_for(path).unwrap_or(Icon::Folder)
+}
+
+/// Whether `path` looks like a file favorite: not a known place, not a drive root, and
+/// its extension has a file glyph. Extension-based, no fs call: the sidebar renders on
+/// the UI thread, where the fs is off limits (the tests' fake fs asserts on it). A folder
+/// named like a file (e.g. `photos.jpg`) reads as a file — the old extension heuristic's
+/// known limit, kept consistent across the tile icon, opening and drop target.
+pub(crate) fn favorite_is_file(path: &Path, places: &[Place]) -> bool {
+    if places.iter().any(|p| p.path == path) || path.parent().is_none() {
+        return false;
+    }
+    file_glyph_for(path).is_some()
 }
 
 /// [`favorite_tiles`] from the settings, for a caller that holds the places borrowed.
@@ -603,13 +620,11 @@ impl Workspace {
         let side = if tile { "tile" } else { "row" };
         // Fork: a file favorite is no place to drop into — only its thin edges add beside
         // it — so it gets no dest; the middle then refuses instead of moving into the file.
-        // Read off the workspace's fs (the tests' fake one too), not the real disk.
+        // Extension-based, no fs call: this runs during render, on the UI thread, where
+        // the fs is off limits.
         let is_file = ws.upgrade().is_some_and(|ws| {
-            ws.read(cx)
-                .services
-                .fs
-                .stat(path)
-                .is_ok_and(|e| !e.is_dir_like())
+            let places = Arc::clone(&ws.read(cx).active_view().read(cx).places);
+            favorite_is_file(path, &places)
         });
         let place = if is_file {
             DropPlace::new(DropTarget::Folder(Role::Favorite), Self::tab_target(&ws))
@@ -638,10 +653,6 @@ impl Workspace {
         let (list, ix) = match slot {
             PinSlot::Tile(ix) => (pindrop::TILES, ix),
             PinSlot::List(ix) => (pindrop::LIST, ix),
-            // No group gaps exist in the sidebar; a group slot (only reachable
-            // from old settings data) anchors at its index in the list, and the
-            // drop itself still goes through `pin_paths` with the original slot.
-            PinSlot::Group(_, ix) => (pindrop::LIST, ix),
         };
         DropPlace::new(DropTarget::FavoritesGap, Self::tab_target(&ws))
             .key(key.to_owned())

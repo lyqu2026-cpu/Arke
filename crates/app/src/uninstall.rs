@@ -295,7 +295,7 @@ pub(crate) fn plan(m: &Machine, keep_settings: bool) -> Vec<Step> {
         steps.push(Step::RemoveService);
     }
     // Everything Arke owns lives in `data` next to this exe now (see
-    // `settings::data_dir`); the settings file is in there too, so keeping settings
+    // `paths::data_dir`); the settings file is in there too, so keeping settings
     // means leaving that whole folder alone.
     let data = m.exe.parent().map(|dir| dir.join("data"));
     steps.push(Step::RestoreFolderHandler {
