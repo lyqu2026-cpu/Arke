@@ -638,6 +638,10 @@ impl Workspace {
         let (list, ix) = match slot {
             PinSlot::Tile(ix) => (pindrop::TILES, ix),
             PinSlot::List(ix) => (pindrop::LIST, ix),
+            // No group gaps exist in the sidebar; a group slot (only reachable
+            // from old settings data) anchors at its index in the list, and the
+            // drop itself still goes through `pin_paths` with the original slot.
+            PinSlot::Group(_, ix) => (pindrop::LIST, ix),
         };
         DropPlace::new(DropTarget::FavoritesGap, Self::tab_target(&ws))
             .key(key.to_owned())

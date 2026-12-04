@@ -1152,6 +1152,10 @@ const CHECK_EVERY_SECS: u64 = 50 * 60;
 /// A last check in the future means the clock was set back: due, or checks would wait for the
 /// clock to catch up.
 #[allow(
+    clippy::allow_attributes,
+    reason = "the dormant-code allow below is intentional; waived by design"
+)]
+#[allow(
     dead_code,
     reason = "only called from the disabled auto_check and its test"
 )]
