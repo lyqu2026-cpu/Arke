@@ -673,9 +673,54 @@ fn wait_for_mark(cx: &mut VisualTestContext, at: Point<gpui::Pixels>) {
     }
 }
 
-/// Files dragged in from Explorer are favorites too. Dropped on the edge of a tile they are
-/// added beside it, once the hover check has answered; before it answers they are moved into
-/// its folder as on its middle.
+/// Files dragged in from Explorer are favorites too. Dropped on the edge of a tile, a file
+/// the hover check cannot pin is moved into the tile's folder, as on its middle.
+#[gpui::test]
+fn files_from_explorer_dropped_on_a_tile_edge_are_moved_when_not_pinnable(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\f", vec![file("x.txt", 1), file("y.txt", 1)]);
+    for dir in [r"C:\a", r"C:\b", r"C:\c"] {
+        fs.insert_many(dir, 1);
+    }
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\f");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "f", loaded(r"C:\f"));
+    with_settings(cx, |s| {
+        s.favorites = Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\c")]);
+    });
+
+    // The dragged path is not on disk, so the hover check answers NotAll and the edge
+    // takes the file into the folder. Waiting for "not yet answered" is a race:
+    // entering the drag already starts the check (GPUI turns Entered into a mouse
+    // move), and if it answers first the file would be added instead of moved.
+    let edge = left_edge(cx, "tile-slot-1");
+    let paths = ExternalPaths(vec![p(r"C:\f\nope.txt")].into());
+    cx.simulate_event(FileDropEvent::Entered {
+        position: edge,
+        paths,
+    });
+    cx.simulate_event(FileDropEvent::Submit {
+        position: edge + point(px(1.), px(0.)),
+    });
+    wait_shell_in(cx, "move", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops()[0],
+        FileOp::Move {
+            sources: vec![p(r"C:\f\nope.txt")],
+            dest: p(r"C:\b"),
+        }
+    );
+    assert_eq!(
+        favorites(cx),
+        Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\c")]),
+        "files are not added"
+    );
+}
+
+/// The same once checked: the mark shows, and the file is added beside the tile.
+/// Kept apart from the move case above: the two drags share one workspace, and the
+/// second drag's mark only shows when its own hover check has answered.
 #[gpui::test]
 fn files_from_explorer_dropped_on_a_tile_edge_are_added_once_checked(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -691,34 +736,6 @@ fn files_from_explorer_dropped_on_a_tile_edge_are_added_once_checked(cx: &mut Te
         s.favorites = Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\c")]);
     });
 
-    // Let go on the edge without waiting for the hover check: enter the drag and drop
-    // at once, with no Pending moves, so the check never starts and the edge still
-    // takes the file into the folder. (explorer_drag pumps the executor, which lets
-    // the check answer first — then the file would be added instead of moved.)
-    let edge = left_edge(cx, "tile-slot-1");
-    let paths = ExternalPaths(vec![p(r"C:\f\x.txt")].into());
-    cx.simulate_event(FileDropEvent::Entered {
-        position: edge,
-        paths,
-    });
-    cx.simulate_event(FileDropEvent::Submit {
-        position: edge + point(px(1.), px(0.)),
-    });
-    wait_shell_in(cx, "move", || !shell.ops().is_empty());
-    assert_eq!(
-        shell.ops()[0],
-        FileOp::Move {
-            sources: vec![p(r"C:\f\x.txt")],
-            dest: p(r"C:\b"),
-        }
-    );
-    assert_eq!(
-        favorites(cx),
-        Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\c")]),
-        "files are not added"
-    );
-
-    // The same once checked: the mark shows, and the file is added beside the tile.
     let edge = left_edge(cx, "tile-slot-2");
     explorer_drag(cx, &[r"C:\f\y.txt"], edge);
     wait_for_mark(cx, edge);
@@ -735,7 +752,7 @@ fn files_from_explorer_dropped_on_a_tile_edge_are_added_once_checked(cx: &mut Te
         favorites(cx),
         Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\f\y.txt"), p(r"C:\c")])
     );
-    assert_eq!(shell.ops().len(), 1, "nothing moved into a folder");
+    assert!(shell.ops().is_empty(), "nothing moved into a folder");
 }
 
 /// The same on the pinned list: the top edge of a row adds the file above it.
