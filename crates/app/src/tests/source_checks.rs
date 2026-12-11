@@ -167,10 +167,12 @@ fn ui_text_comes_from_locales() {
         "UI text hard-coded in source:\n{}",
         hardcoded.join("\n")
     );
-    let languages: BTreeSet<String> = ["en", "zh-TW", "zh-CN", "ja", "de", "es", "pt-BR"]
-        .iter()
-        .map(|s| (*s).to_owned())
-        .collect();
+    let languages: BTreeSet<String> = [
+        "en", "zh-TW", "zh-CN", "ja", "de", "es", "pt-BR", "ru", "fr", "ko",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
     let missing: Vec<String> = used
         .iter()
         .filter(|k| {
@@ -272,6 +274,21 @@ fn code_stays_in_its_layer() {
 
 /// The controls that stay local ("file function"), each with why it isn't a component.
 const STAYS_LOCAL: &[&str] = &[
+    // The layout editor's choices of the pane bar's states: one stop of its own keyboard walk
+    // each (the editor takes every key), lit by its cursor, not focusable controls.
+    "workspace/edit_layout.rs chip",
+    // A pane bar button as the layout editor draws it, a picture to drag (its handle is the
+    // editor's), never pressed.
+    "workspace/edit_layout.rs bar_button",
+    // Not a switch control: a text field row for the message sent on a selection change (the
+    // external previewer's "Switch" line), drawn with the same command field as its neighbours.
+    "workspace/settings_panel/files.rs external_preview_switch",
+    // A row of the network dialog's chips read as one radio group, one Tab stop whose arrows
+    // pick (#795): the chips are the dialog's own, and the settings' radio group draws tiles.
+    "net_dialog.rs chip_group",
+    // The open menu's rows as a screen reader is told them, never drawn: the menu draws its
+    // rows with MenuRow in its own window.
+    "workspace/sidebar/menu.rs told_menu_rows",
     // The list's check boxes show only on hover or while something is checked, inside the
     // row's own hit area (the row takes the click); Checkbox draws a box that is always there.
     "explorer/checks.rs item_checkbox",
@@ -280,9 +297,16 @@ const STAYS_LOCAL: &[&str] = &[
     // folder's and the selection's buttons): the controls inside are Button, Toggle and
     // IconButton.
     "explorer/compare.rs render_compare_chip",
-    "explorer/compare.rs render_dual_toggles",
     "explorer/view/context_bar.rs render_folder_buttons",
-    "explorer/view/context_bar.rs add_selection_buttons",
+    // Shorthands for `compare::toggle`, `action_button` and `ghost_button`, which draw the
+    // Toggle and IconButton components: one per button of the pane bar the user arranges.
+    "explorer/compare.rs render_sync_toggle",
+    "explorer/compare.rs render_compare_toggle",
+    "explorer/view/context_bar.rs selection_button",
+    "explorer/bar_layout.rs edit_layout_button",
+    // Named like a control, but only lays out a version's highlight cards in What's new (one
+    // large, the others under it); `highlight_view` draws each card.
+    "workspace/whats_new_page.rs cards",
     // Shorthands for `view::buttons::ghost_button_inked`, which draws an IconButton.
     "explorer/view/buttons.rs ghost_button",
     "explorer/view/buttons.rs ghost_button_turned",
@@ -351,13 +375,9 @@ const STAYS_LOCAL: &[&str] = &[
     // Settings sections and rows built from the components (Card, Switch, Button and the
     // dropdown); `card` and `wrapping_card` are a settings row, not the Card component.
     "workspace/report_page.rs report_card",
-    "workspace/settings_panel/files.rs single_click_card",
-    "workspace/settings_panel/appearance.rs tabs_card",
-    "workspace/settings_panel/files.rs preview_card",
     "workspace/settings_panel/rows.rs card",
     "workspace/settings_panel/rows.rs wrapping_card",
     "workspace/settings_panel/appearance.rs font_card",
-    "workspace/settings_panel/sorting.rs folder_views_card",
     "workspace/settings_panel/search_page.rs search_history_card",
     "workspace/update_page.rs update_card",
     // Columns as toggled chips filled with the accent: no component has that look.
@@ -371,9 +391,6 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/tabstrip.rs strip_scroll_button",
     // The bubble every tooltip draws in: a tooltip, not a control.
     "workspace/tooltips.rs tooltip_card",
-    // The first-run card in the window's corner, and its keys.
-    "workspace/welcome.rs welcome_card",
-    "workspace/welcome.rs card_keys",
 ];
 /// What drawing through a component looks like in a function's body.
 const COMPONENTS: &[&str] = &[
@@ -690,6 +707,15 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ("explorer/dnd.rs DRAG_ID", "id counter; never drawn"),
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
+    (
+        "explorer/menu/windows_menu.rs EVERY_FILE",
+        "which packaged commands the classic menu brings, learned from each; never drawn",
+    ),
+    (
+        "explorer/menu/windows_menu.rs WINDOWS_OWN",
+        "what Windows calls its \"New\" and \"Open with\", learned to filter the Windows menu; \
+         never drawn",
+    ),
     ("explorer/menu.rs NEXT_MENU", "id counter; never drawn"),
     ("explorer/menu.rs NEXT_REQUEST", "id counter; never drawn"),
     ("explorer/path_bar.rs NEXT", "id counter; never drawn"),
@@ -710,6 +736,39 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the toolbar row being drawn, filled and read within one draw",
     ),
     ("external.rs NEXT", "id counter for list files; never drawn"),
+    (
+        "layout/marks.rs MARKS",
+        "where the layout editor's items were drawn, set only while it is open; a change \
+         redraws the window it is open in",
+    ),
+    (
+        "explorer/ops.rs NEXT_FLASH",
+        "id counter for copy flashes; never drawn",
+    ),
+    (
+        "media.rs THUMBNAIL_HANDLERS",
+        "which extensions have a Windows thumbnail handler, read once in the background; the \
+         window draws again when the answer comes",
+    ),
+    (
+        "media.rs HANDLER_PROBE",
+        "whether the thumbnail handler probe has started; never drawn",
+    ),
+    (
+        "search_history.rs PUBLISHED",
+        "a snapshot of the visit history the integration API's search ranks with (#432); never \
+         drawn",
+    ),
+    (
+        "search_history.rs USED",
+        "whether the visit history ranks searches, for the integration API's search (#432); \
+         never drawn",
+    ),
+    (
+        "layout/marks.rs BAR_ROOM",
+        "how tall the layout editor's own pane bar was drawn, read only while it is open; a \
+         change redraws the window",
+    ),
     ("external.rs SID", "the user's SID, read once; never drawn"),
     ("frame_probe.rs PROBE", "frame timing log; never drawn"),
     (
@@ -733,12 +792,20 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "design files without a thumbnail; read when loading, not while drawing",
     ),
     (
+        "media.rs ASK_WINDOWS",
+        "images and PDFs Windows makes the thumbnail of; the failed load that adds one redraws",
+    ),
+    (
         "media.rs PER_FILE_ICONS",
         "icon lookup cache; an answer calls the probe's `changed`, which redraws",
     ),
     (
         "media.rs PROBE",
         "the icon probe thread's queue; never drawn",
+    ),
+    (
+        "layout.rs ORDERS",
+        "memo of the regions' stored orders, which come from the settings",
     ),
     (
         "menu_order.rs RANKS",
@@ -752,6 +819,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "menu_pin_looks.rs SAVING",
         "a write in progress; never drawn",
+    ),
+    (
+        "finish_first.rs TABLESS",
+        "where operations report once their tab closed; set once, never drawn",
     ),
     (
         "op_queue.rs QUEUE",
@@ -812,6 +883,18 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (
+        "prefs.rs LOOK_H",
+        "display preference: set only through its setter, which bumps prefs::Revision",
+    ),
+    (
+        "prefs.rs LOOK_W",
+        "display preference: set only through its setter, which bumps prefs::Revision",
+    ),
+    (
+        "prefs.rs PREVIEW_INFO_HIDDEN",
+        "display preference: set only by its setter and prefs::apply, which bump prefs::Revision",
+    ),
+    (
         "prefs.rs PREVIEW_SPLIT",
         "display preference: set only through its setter, which bumps prefs::Revision",
     ),
@@ -825,6 +908,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     (
         "prefs.rs SHOW_CREATED",
+        "display preference: set only in prefs::apply, which bumps prefs::Revision",
+    ),
+    (
+        "prefs.rs SHOW_DIMENSIONS",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (
@@ -920,6 +1007,18 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "shell helper process: who serves menus; never drawn",
     ),
     (
+        "shell_host/again.rs READ",
+        "shell helper process: what open menus were read from; never drawn",
+    ),
+    (
+        "texts.rs PLACES",
+        "where each text is, unpacked once; never changes",
+    ),
+    (
+        "texts.rs TABLES",
+        "a language's texts, unpacked once; never change",
+    ),
+    (
         "thumb_host.rs PDF_NEXT",
         "thumbnail helper process: which to wait for; never drawn",
     ),
@@ -1005,6 +1104,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "a menu row drag in Settings; GPUI refreshes the window on every move of a drag",
     ),
     (
+        "workspace/settings_panel/registry.rs DEFAULTS",
+        "Settings::default(), made once; never changes",
+    ),
+    (
+        "workspace/settings_panel/reset.rs MARK",
+        "the Settings row being drawn, set and read within one draw",
+    ),
+    (
         "workspace/settings_panel/search.rs BUILD",
         "the Settings search's rows, filled and read within one draw",
     ),
@@ -1066,6 +1173,38 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "finish_first.rs Waiting",
+        "a quit waiting for file operations; nothing draws from it",
+    ),
+    (
+        "explorer/top_bar.rs AdminAlone",
+        "set before the first window opens, if at all, and never changed",
+    ),
+    (
+        "open_request.rs RecentRequests",
+        "counts open requests that keep coming back (#913); nothing draws from it",
+    ),
+    (
+        "explorer/dnd.rs RecycledDragStart",
+        "Recycle Bin items a drag is starting with, read once when the drag begins and removed \
+         when it ends; nothing draws from it",
+    ),
+    (
+        "explorer/ops.rs CopyFlash",
+        "the rows to flash after a copy, read as the list draws; set with the notify that \
+         redraws the pane and cleared by its own timer, which notifies too",
+    ),
+    (
+        "recycle_bin.rs BinCut",
+        "the bin items cut to the clipboard; the page that cut them notifies when it changes, \
+         and the clipboard sequence decides whether it still holds",
+    ),
+    (
+        "explorer/top_bar.rs PathBoxSlot",
+        "where a folder's path box was drawn, noted as it is drawn; a page reads it while it \
+         shows instead of the folder, which isn't drawn then, so it doesn't change meanwhile",
+    ),
+    (
         "commands.rs Applied",
         "the shortcuts last applied; read when the settings change",
     ),
@@ -1092,6 +1231,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "explorer/dnd.rs RightDrag",
         "a drag; GPUI refreshes the window on every move of a drag",
+    ),
+    (
+        "explorer/menu/new_types.rs Known",
+        "the file types under \"New\": copied into a menu as it opens; an open one is updated \
+         by its pane's event, which notifies",
     ),
     (
         "explorer/sizes.rs SizeCache",
@@ -1158,8 +1302,8 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "a drag; GPUI refreshes the window on every move, and the folder check refreshes too",
     ),
     (
-        "workspace/welcome.rs Guide",
-        "the card writes its window and focus here while it draws, so observing it would redraw          forever; the guide's buttons refresh every window themselves",
+        "workspace/welcome.rs WelcomeDecided",
+        "the first run's welcome page was decided on at startup; never drawn",
     ),
     (
         "workspace/whats_new_page.rs StartupDone",
@@ -1380,39 +1524,38 @@ const REACHES: &str = "hands the test a view or input to drive through its own s
 /// Reads or drives what the user sees: its tests should move to `tests/screen.rs`. This group may
 /// only shrink (see [`MOVE_LATER_AT_MOST`]).
 const MOVE_LATER: &str = "shown to the user; move its tests to tests/screen.rs";
-const MOVE_LATER_AT_MOST: usize = 62;
+const MOVE_LATER_AT_MOST: usize = 0;
 
 /// Every `*_for_test` function outside test files, keyed `crate/path name`, with why the test
 /// can't use the window instead.
 const TEST_HOOKS: &[(&str, &str)] = &[
+    (
+        "app/platform/windows/machine_class.rs set_for_test",
+        SETS_UP,
+    ),
     ("app/explorer/elevate.rs run_elevated_for_test", INSIDE),
-    ("app/archive_password.rs appears_for_test", MOVE_LATER),
-    (
-        "app/explorer/columns.rs current_name_tips_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/explorer/confirm.rs confirm_pressed_for_test",
-        MOVE_LATER,
-    ),
+    ("app/archive_password.rs appears_for_test", MOTION),
+    ("app/explorer/confirm.rs confirm_pressed_for_test", DRAWN),
     ("app/explorer/details.rs header_columns_for_test", DRAWN),
-    ("app/explorer/details.rs header_for_test", MOVE_LATER),
-    ("app/explorer/details.rs link_target_for_test", MOVE_LATER),
     ("app/explorer/details.rs row_width_for_test", DRAWN),
+    (
+        "app/explorer/dimensions.rs dimension_reads_for_test",
+        INSIDE,
+    ),
     ("app/explorer/dnd.rs decide_for_test", OUTSIDE),
     ("app/explorer/dnd.rs drop_for_test", OUTSIDE),
     ("app/explorer/dnd.rs drop_hover_for_test", INSIDE),
     ("app/explorer/dnd.rs on_row_mouse_down_for_test", OUTSIDE),
     ("app/explorer/filters.rs panel_geometry_for_test", DRAWN),
+    ("app/explorer/marquee.rs grid_left_for_test", DRAWN),
     ("app/explorer/marquee.rs header_offset_for_test", DRAWN),
     ("app/explorer/marquee.rs list_bounds_for_test", DRAWN),
     ("app/explorer/marquee.rs list_scroll_for_test", DRAWN),
     ("app/explorer/marquee.rs list_scroll_max_for_test", DRAWN),
     ("app/explorer/marquee.rs marquee_started_for_test", INSIDE),
     ("app/explorer/marquee.rs set_list_scroll_for_test", DRAWN),
-    ("app/explorer/menu.rs cues_shown_for_test", MOVE_LATER),
-    ("app/explorer/menu.rs highlighted_for_test", MOVE_LATER),
-    ("app/explorer/menu.rs icon_row_for_test", MOVE_LATER),
+    ("app/explorer/menu.rs cues_shown_for_test", DRAWN),
+    ("app/explorer/menu.rs icon_row_for_test", DRAWN),
     ("app/explorer/menu.rs opened_at_for_test", SETS_UP),
     ("app/explorer/menu.rs opens_left_for_test", DRAWN),
     ("app/explorer/menu.rs panel_for_test", DRAWN),
@@ -1420,37 +1563,34 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/menu.rs row_drawn_for_test", DRAWN),
     ("app/explorer/menu.rs rows_for_test", DRAWN),
     ("app/explorer/menu.rs rows_scroll_for_test", DRAWN),
-    ("app/explorer/menu.rs shell_items_for_test", MOVE_LATER),
-    ("app/explorer/menu.rs shell_submenu_for_test", MOVE_LATER),
+    ("app/explorer/menu.rs shell_submenu_for_test", INSIDE),
     ("app/explorer/menu.rs submenu_row_for_test", DRAWN),
     (
         "app/explorer/menu/archive.rs compress_done_for_test",
         OUTSIDE,
     ),
-    ("app/explorer/path_bar.rs crumb_labels_for_test", MOVE_LATER),
     ("app/explorer/path_bar.rs filter_input_for_test", REACHES),
     ("app/explorer/path_bar.rs path_bar_bounds_for_test", DRAWN),
     ("app/explorer/path_bar.rs path_field_for_test", DRAWN),
     ("app/explorer/path_bar.rs path_input_for_test", REACHES),
     ("app/explorer/path_bar.rs path_popup_for_test", REACHES),
-    (
-        "app/explorer/path_bar.rs path_popup_rows_for_test",
-        MOVE_LATER,
-    ),
+    ("app/explorer/path_bar.rs path_popup_rows_for_test", DRAWN),
     ("app/explorer/path_bar.rs path_popup_scroll_for_test", DRAWN),
+    ("app/explorer/photos.rs photo_cells_for_test", DRAWN),
+    (
+        "app/explorer/photos.rs photo_headers_known_for_test",
+        INSIDE,
+    ),
+    ("app/explorer/photos.rs photo_moves_for_test", MOTION),
     ("app/explorer/preview.rs divider_drag_for_test", INSIDE),
     ("app/explorer/preview.rs preview_landed_for_test", OUTSIDE),
-    (
-        "app/explorer/preview/load.rs preview_info_for_test",
-        MOVE_LATER,
-    ),
     ("app/explorer/preview/load.rs show_loading_for_test", INSIDE),
     (
         "app/explorer/preview/pdf_pane.rs pane_pdf_pages_for_test",
         DRAWN,
     ),
     ("app/explorer/preview/text.rs indexed_for_test", INSIDE),
-    ("app/explorer/preview/text.rs line_for_test", MOVE_LATER),
+    ("app/explorer/preview/text.rs line_for_test", DRAWN),
     (
         "app/explorer/preview/text.rs take_built_rows_for_test",
         INSIDE,
@@ -1470,23 +1610,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         MOTION,
     ),
     ("app/explorer/scope.rs filter_menu_keys_for_test", INSIDE),
-    ("app/explorer/scope.rs panel_dismissed_for_test", MOVE_LATER),
-    ("app/explorer/scope.rs panel_state_for_test", MOVE_LATER),
-    ("app/explorer/scope.rs search_in_for_test", MOVE_LATER),
     ("app/explorer/scope.rs search_walk_for_test", OUTSIDE),
-    (
-        "app/explorer/search_tokens.rs filter_terms_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/explorer/sort_filter.rs filter_focused_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/explorer/status_chip.rs status_chip_text_for_test",
-        MOVE_LATER,
-    ),
-    ("app/explorer/toolbar.rs toolbar_at_for_test", MOVE_LATER),
     ("app/explorer/top_bar.rs search_summary_for_test", DRAWN),
     ("app/explorer/tree.rs drop_dir_for_test", INSIDE),
     ("app/explorer/view.rs fit_for_test", DRAWN),
@@ -1497,67 +1621,32 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         DRAWN,
     ),
     ("app/explorer/view/context_bar.rs row_debug_for_test", DRAWN),
-    (
-        "app/explorer/viewopts.rs slide_icon_size_for_test",
-        MOVE_LATER,
-    ),
     ("app/home.rs card_drag_for_test", MOTION),
-    ("app/home.rs cursor_for_test", MOVE_LATER),
-    ("app/home.rs favorites_for_test", MOVE_LATER),
-    ("app/home.rs recent_for_test", MOVE_LATER),
-    ("app/home.rs recent_shown_for_test", MOVE_LATER),
     ("app/net_dialog.rs remote_url_for_test", INSIDE),
-    ("app/properties.rs app_for_test", MOVE_LATER),
-    ("app/properties.rs blocked_for_test", MOVE_LATER),
     ("app/properties.rs cancel_for_test", INSIDE),
     ("app/properties.rs columns_for_test", DRAWN),
-    ("app/properties.rs drive_for_test", MOVE_LATER),
-    ("app/properties.rs errors_for_test", MOVE_LATER),
-    ("app/properties.rs hash_for_test", MOVE_LATER),
     ("app/properties.rs height_for_test", DRAWN),
     ("app/properties.rs is_counting_for_test", INSIDE),
     ("app/properties.rs is_loaded_for_test", INSIDE),
     ("app/properties.rs is_stopped_for_test", INSIDE),
     ("app/properties.rs name_input_for_test", REACHES),
-    ("app/properties.rs path_for_test", MOVE_LATER),
-    ("app/properties.rs picture_for_test", MOVE_LATER),
-    ("app/properties.rs target_for_test", MOVE_LATER),
-    ("app/properties/facts.rs info_for_test", MOVE_LATER),
-    ("app/properties/facts.rs summary_for_test", MOVE_LATER),
-    ("app/properties/facts.rs usage_for_test", MOVE_LATER),
     ("app/update.rs set_for_test", SETS_UP),
     ("app/update_quiet.rs set_host_for_test", SETS_UP),
     ("app/whats_new.rs set_localized_changelog_for_test", SETS_UP),
+    // A release's changelog with highlights, and their pictures, which the build only has for
+    // a real release.
+    ("app/whats_new.rs set_changelog_for_test", SETS_UP),
+    ("app/whats_new.rs set_media_for_test", SETS_UP),
     ("app/workspace.rs shared_preview_for_test", INSIDE),
     (
         "app/workspace/dialogs.rs archive_password_for_test",
         REACHES,
     ),
     ("app/workspace/dialogs.rs net_dialog_for_test", REACHES),
+    // Asks as an extraction does, without a real encrypted archive to extract.
+    ("app/workspace/dialogs.rs ask_password_for_test", REACHES),
     ("app/workspace/home_page.rs home_card_drag_for_test", MOTION),
-    (
-        "app/workspace/home_page.rs home_cursor_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/home_page.rs home_favorites_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/home_page.rs home_recent_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/home_page.rs home_recent_shown_for_test",
-        MOVE_LATER,
-    ),
-    ("app/workspace/nav.rs menu_row_for_test", MOVE_LATER),
-    (
-        "app/workspace/nav.rs open_history_menu_for_test",
-        MOVE_LATER,
-    ),
-    ("app/workspace/nav.rs run_menu_row_for_test", MOVE_LATER),
-    ("app/workspace/pages.rs close_home_for_test", MOVE_LATER),
+    ("app/workspace/nav.rs run_menu_row_for_test", INSIDE),
     ("app/workspace/recycle_page.rs recycle_for_test", REACHES),
     (
         "app/workspace/report_page.rs set_report_text_for_test",
@@ -1565,14 +1654,13 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ),
     ("app/workspace/requests.rs api_publish_for_test", OUTSIDE),
     ("app/workspace/requests.rs api_state_for_test", OUTSIDE),
-    ("app/workspace/saved.rs move_tab_for_test", MOVE_LATER),
     (
         "app/workspace/settings_panel.rs accent_input_for_test",
         REACHES,
     ),
     (
         "app/workspace/settings_panel.rs dropdown_cursor_for_test",
-        MOVE_LATER,
+        DRAWN,
     ),
     (
         "app/workspace/settings_panel.rs dropdown_drawn_for_test",
@@ -1582,52 +1670,25 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         "app/workspace/settings_panel.rs dropdown_placed_for_test",
         DRAWN,
     ),
+    (
+        "app/workspace/settings_panel.rs list_scroll_for_test",
+        DRAWN,
+    ),
     ("app/workspace/settings_panel.rs scroll_for_test", DRAWN),
+    (
+        "app/workspace/settings_panel.rs set_fonts_for_test",
+        SETS_UP,
+    ),
     (
         "app/workspace/settings_panel.rs settings_panel_for_test",
         REACHES,
     ),
     (
         "app/workspace/settings_panel/search.rs search_target_for_test",
-        MOVE_LATER,
+        DRAWN,
     ),
-    ("app/workspace/sidebar.rs sidebar_open_for_test", MOVE_LATER),
-    ("app/workspace/sidebar/menu.rs drawn_for_test", MOVE_LATER),
-    (
-        "app/workspace/sidebar/menu.rs folder_menu_drawn_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/sidebar/menu.rs place_menu_labels_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/sidebar/menu.rs rename_place_from_menu_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/sidebar/menu.rs sidebar_menu_action_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/sidebar/menu.rs sidebar_open_in_new_tab_for_test",
-        MOVE_LATER,
-    ),
+    ("app/workspace/sidebar/menu.rs menu_row_for_test", INSIDE),
     ("app/workspace/sidebar/tiles.rs tile_lift_for_test", MOTION),
-    (
-        "app/workspace/sidebar/tree.rs sidebar_here_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/sidebar/tree.rs toggle_expand_for_test",
-        MOVE_LATER,
-    ),
-    (
-        "app/workspace/sidebar/tree.rs toggle_favorite_expand_for_test",
-        MOVE_LATER,
-    ),
-    ("app/workspace/sidebar_keys.rs region_for_test", MOVE_LATER),
-    ("app/workspace/sidebar_keys.rs stop_for_test", MOVE_LATER),
     ("app/workspace/tabdrag.rs tab_lifted_for_test", MOTION),
     ("app/workspace/tabdrag.rs tab_slide_from_for_test", MOTION),
     ("app/workspace/tabghost.rs tab_ghost_shown_for_test", DRAWN),
@@ -1638,10 +1699,6 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/workspace/update_page.rs opened_urls_for_test", OUTSIDE),
     ("app/workspace/welcome.rs set_first_run_for_test", SETS_UP),
     (
-        "app/workspace/whats_new_page.rs first_notes_for_test",
-        MOVE_LATER,
-    ),
-    (
         "app/workspace/whats_new_page.rs pretend_build_for_test",
         SETS_UP,
     ),
@@ -1650,12 +1707,13 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         REACHES,
     ),
     ("platform/paths.rs non_portable_for_test", SETS_UP),
+    // Stands in for security software that refuses Arke's own copy of a file.
+    ("platform/windows/fast_copy.rs refuse_for_test", SETS_UP),
     ("ui/motion.rs force_for_test", SETS_UP),
     ("ui/motion.rs set_playing_for_test", MOTION),
     ("ui/splitter.rs hover_color_for_test", DRAWN),
     ("ui/splitter.rs painted_for_test", DRAWN),
     ("ui/text_input.rs bounds_for_test", DRAWN),
-    ("ui/text_input.rs placeholder_for_test", MOVE_LATER),
 ];
 
 /// Tests check what the user is shown and does, through the window (`tests/screen.rs`, real
@@ -1726,4 +1784,51 @@ fn test_hooks(source: &str) -> Vec<(usize, String)> {
         }
     }
     found
+}
+
+/// Files that redraw every window, with how many times and why: a change that reaches everything
+/// drawn, or state no view can follow. Everything else changes a store or a global through `cx`,
+/// and the views that draw it follow it (`redraw::follow`).
+const WINDOW_REFRESHES: &[(&str, usize, &str)] = &[
+    (
+        "follow_settings.rs",
+        2,
+        "the language, and Windows' names for file types: every text drawn can change",
+    ),
+    (
+        "workspace/pindrop.rs",
+        1,
+        "the pin zone's folder check during a drag (PinDrop, listed in NOT_DRAWN)",
+    ),
+];
+
+/// A view redraws when what it draws changes, not because every window was redrawn: outside test
+/// code, `refresh_windows` is only where [`WINDOW_REFRESHES`] says, as often as it says.
+#[test]
+fn window_refreshes_are_listed() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut problems = Vec::new();
+    for (name, path) in rust_sources(&dir) {
+        if name == "tests.rs" || name.starts_with("tests/") || name.ends_with("/tests.rs") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        let found = non_test_lines(&source)
+            .into_iter()
+            .filter(|(_, code, _)| code.contains("refresh_windows"))
+            .count();
+        let listed = WINDOW_REFRESHES
+            .iter()
+            .find(|(file, _, _)| *file == name)
+            .map_or(0, |(_, count, _)| *count);
+        if found != listed {
+            problems.push(format!(
+                "app/{name}: refresh_windows {found} times, listed {listed}. Change the state \
+                 through cx (a store's notify, set_global, update_global) and have the views that \
+                 draw it follow it (redraw::follow); if every window really must redraw, list it \
+                 in WINDOW_REFRESHES with the reason"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
