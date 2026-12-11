@@ -688,12 +688,12 @@ const ONE_AREA_PAGES: &[&str] = &["welcome page"];
 fn check(surface: &Surface, cx: &mut TestAppContext, setup: Setup) -> Vec<String> {
     // The fork is always portable, so the About page would hide the remove button;
     // the "remove Arke" surface runs as if it were not portable, to reach the dialog.
-    let _not_portable = if surface.name == "remove Arke" {
+    let not_portable = if surface.name == "remove Arke" {
         Some(crate::paths::non_portable_for_test())
     } else {
         None
     };
-    if _not_portable.is_some() {
+    if not_portable.is_some() {
         assert!(
             !crate::paths::is_portable(),
             "the guard runs this test as if it were not portable"
