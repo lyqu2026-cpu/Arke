@@ -1472,6 +1472,13 @@ fn tab_from_the_first_home_card_walks_on(cx: &mut TestAppContext) {
 #[gpui::test]
 fn win_e_shows_off_while_folders_dont_open_in_arke(cx: &mut TestAppContext) {
     use crate::settings::SettingsStore;
+    // The fork is always portable, so the Win+E row would be dimmed and its clicks
+    // blocked; this test runs as if it were not portable, to reach the switch.
+    let _not_portable = crate::paths::non_portable_for_test();
+    assert!(
+        !crate::paths::is_portable(),
+        "the guard runs this test as if it were not portable"
+    );
     let (_ws, cx) = window(cx);
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1400.)));
     cx.update(|_, cx| {

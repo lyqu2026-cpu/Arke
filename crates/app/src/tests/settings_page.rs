@@ -394,6 +394,13 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
         AdminProgramsJob, AdminProgramsStatus, set_admin_programs_for_test,
     };
     use crate::settings::SettingsStore;
+    // The fork is always portable, so the admin-programs line would be dimmed and its
+    // clicks blocked; this test runs as if it were not portable, to reach Fix.
+    let _not_portable = crate::paths::non_portable_for_test();
+    assert!(
+        !crate::paths::is_portable(),
+        "the guard runs this test as if it were not portable"
+    );
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");

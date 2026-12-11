@@ -69,7 +69,7 @@ pub fn portable_dir() -> Option<&'static Path> {
 /// Whether this copy of Arke keeps its files next to its exe. Always true for the fork.
 pub fn is_portable() -> bool {
     // Test-only override, below: a test can run as if it were not portable.
-    if NON_PORTABLE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) {
+    if NON_PORTABLE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) > 0 {
         return false;
     }
     portable_dir().is_some()
@@ -79,16 +79,19 @@ pub fn is_portable() -> bool {
 /// reach the UI a portable copy hides — the About page's uninstall card (#345). The fork
 /// is always portable in production, so without this the uninstall dialog is unreachable
 /// in tests. Always compiled, because the app crate's tests link this crate without
-/// `cfg(test)`; only tests call it, and in production the flag stays off.
-static NON_PORTABLE_FOR_TEST: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+/// `cfg(test)`; only tests call it, and in production the count stays zero.
+///
+/// A count, not a flag: tests run side by side in one process, so one test dropping its
+/// guard must not switch portable mode back on while another test still holds one.
+static NON_PORTABLE_FOR_TEST: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
 
 /// Test-only: pretend this copy is not portable until the returned guard drops, so the
 /// About page shows its uninstall card. Hold the guard for the whole test; dropping it
-/// restores portable mode.
+/// restores portable mode once the last guard is gone.
 #[must_use]
 pub fn non_portable_for_test() -> NonPortableGuard {
-    NON_PORTABLE_FOR_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
+    NON_PORTABLE_FOR_TEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     NonPortableGuard
 }
 
@@ -97,7 +100,7 @@ pub struct NonPortableGuard;
 
 impl Drop for NonPortableGuard {
     fn drop(&mut self) {
-        NON_PORTABLE_FOR_TEST.store(false, std::sync::atomic::Ordering::SeqCst);
+        NON_PORTABLE_FOR_TEST.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
