@@ -259,6 +259,8 @@ pub(crate) fn init() {
     // The PDF parser logs every oddity of the files a content search reads.
     if std::env::var_os("RUST_LOG").is_none() {
         builder.filter_module("lopdf", log::LevelFilter::Off);
+        // The session bus client logs each connection's handshake (Linux).
+        builder.filter_module("zbus", log::LevelFilter::Warn);
     }
     // Tests check the file path in a child process of their own.
     let release = !cfg!(debug_assertions) || (cfg!(test) && std::env::var_os(TEST_CHILD).is_some());

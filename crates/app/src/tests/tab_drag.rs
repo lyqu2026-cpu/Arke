@@ -12,6 +12,11 @@ fn p(path: &str) -> PathBuf {
     PathBuf::from(path)
 }
 
+/// `name` in `C:\f`, as the list there joins it.
+fn in_f(name: &str) -> PathBuf {
+    Path::new(r"C:\f").join(name)
+}
+
 fn workspaces(cx: &VisualTestContext) -> Vec<gpui::WindowHandle<Workspace>> {
     cx.windows()
         .into_iter()
@@ -271,9 +276,14 @@ fn dropping_a_tab_on_another_windows_tabs_moves_it_there(cx: &mut TestAppContext
         .expect("the other window's tab should be drawn");
     assert!(origin.x > px(800.), "beside the first window: {origin:?}");
 
-    // b dropped on the upper half of c over there: before it.
+    // b dropped on the left half of c over there: before it. A quarter in, not the middle, where
+    // the side is decided and a fraction of a pixel between the windows' coordinates tips it.
     start_tab_drag(cx, "tab-1");
-    let over = origin + point(slot.center().x, slot.top() + px(3.));
+    // The release is in this window's coordinates, read from its place on the screen now.
+    let here = source
+        .update(cx, |_, window, _| window.bounds().origin)
+        .unwrap();
+    let over = origin - here + point(slot.left() + slot.size.width / 4., slot.top() + px(3.));
     release_at(cx, over, Modifiers::none());
     assert_eq!(workspaces(cx).len(), 2);
     assert_eq!(tabs_in(source, cx), [Some(p(r"C:\a"))]);
@@ -352,11 +362,13 @@ fn drop_files_on_a_tab(cx: &mut TestAppContext, layout: TabLayout) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn files_dropped_on_a_vertical_tab_go_into_its_folder(cx: &mut TestAppContext) {
     drop_files_on_a_tab(cx, TabLayout::Vertical);
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn files_dropped_on_a_horizontal_tab_go_into_its_folder(cx: &mut TestAppContext) {
     drop_files_on_a_tab(cx, TabLayout::Horizontal);
 }
@@ -432,6 +444,7 @@ fn left_edge(cx: &mut VisualTestContext, tile: &'static str) -> Point<gpui::Pixe
 /// a mark showing where; its middle still drops into the tile's folder. A tab dropped on a tile
 /// adds its folder. Files are not added.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn folders_and_tabs_dragged_onto_the_favorites_are_added_where_the_mark_shows(
     cx: &mut TestAppContext,
 ) {
@@ -623,7 +636,7 @@ fn folders_dragged_onto_the_pinned_list_are_pinned_there(cx: &mut TestAppContext
     move_to(cx, head + point(px(1.), px(0.)));
     assert!(cx.debug_bounds("pin-insertion-mark").is_some());
     release_at(cx, head + point(px(1.), px(0.)), Modifiers::none());
-    assert_eq!(pinned(cx), [p(r"C:\f\one"), p(r"C:\p")]);
+    assert_eq!(pinned(cx), [in_f("one"), p(r"C:\p")]);
 
     start_row_drag(cx, &view, 1);
     let row = cx.debug_bounds("pin-row-1").expect("the second pinned row");
@@ -631,7 +644,7 @@ fn folders_dragged_onto_the_pinned_list_are_pinned_there(cx: &mut TestAppContext
     move_to(cx, low);
     move_to(cx, low + point(px(1.), px(0.)));
     release_at(cx, low + point(px(1.), px(0.)), Modifiers::none());
-    assert_eq!(pinned(cx), [p(r"C:\f\one"), p(r"C:\p"), p(r"C:\f\two")]);
+    assert_eq!(pinned(cx), [in_f("one"), p(r"C:\p"), in_f("two")]);
     assert!(
         shell.ops().is_empty(),
         "nothing moved into the pinned folders"
@@ -676,6 +689,7 @@ fn wait_for_mark(cx: &mut VisualTestContext, at: Point<gpui::Pixels>) {
 /// Files dragged in from Explorer are favorites too. Dropped on the edge of a tile, a file
 /// the hover check cannot pin is moved into the tile's folder, as on its middle.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn files_from_explorer_dropped_on_a_tile_edge_are_moved_when_not_pinnable(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\f", vec![file("x.txt", 1), file("y.txt", 1)]);
@@ -722,6 +736,7 @@ fn files_from_explorer_dropped_on_a_tile_edge_are_moved_when_not_pinnable(cx: &m
 /// Kept apart from the move case above: the two drags share one workspace, and the
 /// second drag's mark only shows when its own hover check has answered.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn files_from_explorer_dropped_on_a_tile_edge_are_added_once_checked(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\f", vec![file("x.txt", 1), file("y.txt", 1)]);
@@ -757,6 +772,7 @@ fn files_from_explorer_dropped_on_a_tile_edge_are_added_once_checked(cx: &mut Te
 
 /// The same on the pinned list: the top edge of a row adds the file above it.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn files_from_explorer_dropped_on_a_pinned_row_edge_are_added(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\f", vec![file("x.txt", 1)]);
@@ -798,6 +814,7 @@ fn files_from_explorer_dropped_on_a_pinned_row_edge_are_added(cx: &mut TestAppCo
 /// A folder together with a file is added too: the drop policy adds when every item is a file
 /// or a folder.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn folders_from_explorer_dropped_on_a_tile_edge_are_still_added(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\f", vec![dir("one"), dir("two"), file("x.txt", 1)]);
@@ -889,7 +906,7 @@ fn files_dropped_on_the_recycle_bin_are_recycled(cx: &mut TestAppContext) {
     assert_eq!(
         shell.ops()[0],
         FileOp::Delete {
-            paths: vec![p(r"C:\f\x.txt")],
+            paths: vec![in_f("x.txt")],
             recycle: true,
         }
     );
@@ -903,7 +920,7 @@ fn files_dropped_on_the_recycle_bin_are_recycled(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("pin-insertion-mark").is_some());
     release_at(cx, top + point(px(1.), px(0.)), Modifiers::none());
     let pinned = cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.pinned.clone());
-    assert_eq!(pinned, [p(r"C:\f\one")]);
+    assert_eq!(pinned, [in_f("one")]);
     assert_eq!(shell.ops().len(), 1, "nothing else deleted");
 }
 
