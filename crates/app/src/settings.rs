@@ -4318,6 +4318,8 @@ mod tests {
             update_channel_choice: Some(crate::build_info::Channel::Rc),
             pinned: vec![p(r"D:\projects")],
             favorites: Some(vec![p(r"C:\Users\u\Desktop")]),
+            // Loading either file seeds the fork's file favorites once (there are none here).
+            favorite_files_seeded: true,
             recent: vec![p(r"D:\projects"), p(r"C:\Users\u")],
             net_places: vec![p(r"\\nas\docs")],
             column_widths: ColumnWidths {
@@ -4346,7 +4348,13 @@ mod tests {
         for added in ["search_default", "status_chip", "taskbar_pins_id"] {
             file_0_10.as_object_mut().unwrap().remove(added);
         }
-        let file_0_11 = as_0_11_0_wrote(&v0_11);
+        let mut file_0_11 = as_0_11_0_wrote(&v0_11);
+        // Neither wrote the fork's seeding flag.
+        for file in [&mut file_0_10, &mut file_0_11] {
+            file.as_object_mut()
+                .unwrap()
+                .remove("favorite_files_seeded");
+        }
         assert_eq!(file_0_11["material"], "mica");
         assert_eq!(file_0_11["backdrop"], "acrylic");
 
