@@ -562,6 +562,7 @@ fn folders_and_tabs_dragged_onto_the_favorites_are_added_where_the_mark_shows(
 /// Paths from Explorer dropped on the "Add to favorites" slot: the folders and files among them
 /// are added, once checked in the background.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
 fn folders_from_explorer_dropped_on_the_favorites_are_added(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\f", vec![dir("two"), file("x.txt", 1)]);

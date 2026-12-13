@@ -2941,6 +2941,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn old_bookmarks_file_becomes_favorites() {
         let dir = std::env::temp_dir().join(format!("arke-bookmarks-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
