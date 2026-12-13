@@ -42,10 +42,11 @@ jobs:
       - name: test
         run: cargo nextest run --locked --workspace --profile ci
 
-  # The release has arke-<version>.exe (x64 portable) with its .sha256 and .minisig, and
-  # THIRD_PARTY_LICENSES.md; a stable release also has it under the name without the version
-  # (arke.exe), which the README's /releases/latest/download/ link uses, with its own .sha256
-  # and .minisig. Fat LTO makes the build long.
+  # The release has arke-<version>.exe (x64 portable) with its .sha256 and .minisig, its
+  # symbols arke-<version>.pdb (for reading crash logs), and THIRD_PARTY_LICENSES.md; a stable
+  # release also has the exe under the name without the version (arke.exe), which the README's
+  # /releases/latest/download/ link uses, with its own .sha256 and .minisig. Fat LTO makes the
+  # build long.
   build:
     runs-on: windows-latest
     strategy:
