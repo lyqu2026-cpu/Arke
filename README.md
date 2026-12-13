@@ -23,12 +23,11 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 ### Download
 
-| | x64 | ARM64 |
-| --- | --- | --- |
-| **Installer** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **Portable** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| | x64 |
+| --- | --- |
+| **Portable** | [arke.exe](https://github.com/lyqu2026-cpu/Arke/releases/latest/download/arke.exe) |
 
-[All releases](https://github.com/Koimsurai/Arke/releases) · [Scoop](#install)
+[All releases](https://github.com/lyqu2026-cpu/Arke/releases)
 
 </div>
 

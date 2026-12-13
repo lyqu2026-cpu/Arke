@@ -964,27 +964,17 @@ fn release_page(repo: &str, version: &str, packaged: &[PathBuf], notes: &str) ->
     format!("{}\n\n{notes}", download_table(repo, version, linux))
 }
 
-/// The table that opens the release page: the installer and the portable exe for each
-/// architecture, linked to this release's files (`repo` is `owner/name`); with `linux`, a row
-/// with the Linux tarball and packages too (x86_64 under x64, aarch64 under ARM64).
+/// The table that opens the release page, linked to this release's files (`repo` is
+/// `owner/name`). Fork: the Windows x64 portable exe only (upstream also lists the installer
+/// and ARM64; with `linux`, a row with the Linux tarball and packages too).
 fn download_table(repo: &str, version: &str, linux: bool) -> String {
     let link = |file: &str, label: &str| {
         format!("[{label}](https://github.com/{repo}/releases/download/v{version}/{file})")
     };
-    let row = |label: &str, name: fn(&str, Arch) -> String| {
-        let cells: Vec<String> = ARCHES
-            .iter()
-            .map(|arch| {
-                let file = name(version, *arch);
-                link(&file, &file)
-            })
-            .collect();
-        format!("| **{label}** | {} |", cells.join(" | "))
-    };
+    let exe = exe_name(version, ARCHES[0]);
     let mut table = format!(
-        "| | x64 | ARM64 |\n| --- | --- | --- |\n{}\n{}",
-        row("Installer", setup_name),
-        row("Portable", exe_name)
+        "| | x64 |\n| --- | --- |\n| **Portable** | {} |",
+        link(&exe, &exe)
     );
     if linux {
         let cells: Vec<String> = LINUX_ARCHES
@@ -1325,7 +1315,7 @@ fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     Ok((version, packaged))
 }
 
-/// The Linux files in `dist` for `version`, and install.sh (the repo's when there are none).
+/// The Linux files in `dist` for `version`, and install.sh when there are any.
 fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
     let required = std::env::var_os("ARKE_REQUIRE_LINUX").is_some();
     let mut found = Vec::new();
@@ -1345,15 +1335,15 @@ fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
             }
         }
     }
-    // In every release, Linux files or not: `releases/latest/download/install.sh` must work while
-    // the stable releases are for Windows alone (it then installs the newest RC).
-    let script = if found.is_empty() {
-        root().join("packaging").join("linux").join(INSTALL_SCRIPT)
-    } else {
-        dist.join(INSTALL_SCRIPT)
-    };
-    ensure!(script.is_file(), "{} not found", script.display());
-    found.push(script);
+    // Fork: a Windows-only release carries no install.sh. Upstream adds the repo's so
+    // `releases/latest/download/install.sh` works during the Linux preview, but publish
+    // uploads a .sha256 next to every file and the repo's script has none, which broke the
+    // fork's 0.13.0 publish.
+    if !found.is_empty() {
+        let script = dist.join(INSTALL_SCRIPT);
+        ensure!(script.is_file(), "{} not found", script.display());
+        found.push(script);
+    }
     Ok(found)
 }
 
@@ -1598,11 +1588,8 @@ mod tests {
     #[test]
     fn prebuilt_linux_files_are_published_with_install_sh() {
         let dir = tempfile::tempdir().unwrap();
-        // A release for Windows alone still has install.sh, the repo's.
-        assert_eq!(
-            prebuilt_linux(dir.path(), "0.13.0").unwrap(),
-            [root().join("packaging").join("linux").join(INSTALL_SCRIPT)]
-        );
+        // Fork: a release for Windows alone has no Linux files and no install.sh.
+        assert!(prebuilt_linux(dir.path(), "0.13.0").unwrap().is_empty());
         for name in linux_names("0.13.0", LINUX_ARCHES[0])
             .into_iter()
             .chain([INSTALL_SCRIPT.to_owned()])
@@ -1667,23 +1654,19 @@ mod tests {
 
     #[test]
     fn the_release_page_opens_on_a_download_table() {
+        // Fork: the Windows x64 portable exe only.
         let table = download_table("Koimsurai/Arke", "0.12.0", false);
         let lines: Vec<&str> = table.lines().collect();
-        assert_eq!(lines.len(), 4);
-        assert_eq!(lines[0], "| | x64 | ARM64 |");
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], "| | x64 |");
         let base = "https://github.com/Koimsurai/Arke/releases/download/v0.12.0";
         assert_eq!(
             lines[2],
-            format!(
-                "| **Installer** | [arke-0.12.0-setup.exe]({base}/arke-0.12.0-setup.exe) | \
-                 [arke-0.12.0-arm64-setup.exe]({base}/arke-0.12.0-arm64-setup.exe) |"
-            )
+            format!("| **Portable** | [arke-0.12.0.exe]({base}/arke-0.12.0.exe) |")
         );
-        assert!(lines[3].starts_with("| **Portable** | [arke-0.12.0.exe]("));
-        assert!(lines[3].contains("[arke-0.12.0-arm64.exe]("));
         // A release with Linux files has a row for them.
         let table = download_table("Koimsurai/Arke", "0.12.0", true);
-        let linux = table.lines().nth(4).unwrap();
+        let linux = table.lines().nth(3).unwrap();
         assert_eq!(
             linux,
             format!(
