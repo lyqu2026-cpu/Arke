@@ -71,13 +71,15 @@ jobs:
         id: version
         shell: bash
         run: bash .github/release-tag.sh
-      # No Inno Setup installed and no ARKE_REQUIRE_SETUP: xtask builds the portable exe only.
+      # ARKE_NO_SETUP: the runner image's bundled Inno Setup is older than installer/arke.iss
+      # accepts, and the fork ships the portable exe only anyway.
       - name: build
         shell: bash
         env:
           CHANNEL: ${{ steps.version.outputs.channel }}
           NUMBER: ${{ steps.version.outputs.number }}
           ARCH: ${{ matrix.arch }}
+          ARKE_NO_SETUP: "1"
         run: |
           args=("$CHANNEL" --arch "$ARCH")
           if [ -n "$NUMBER" ]; then args+=(--number "$NUMBER"); fi

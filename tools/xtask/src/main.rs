@@ -1002,8 +1002,12 @@ fn download_table(repo: &str, version: &str, linux: bool) -> String {
     table
 }
 
-/// Inno Setup's compiler: `ISCC`, or where its installer puts it.
+/// Inno Setup's compiler: `ISCC`, or where its installer puts it. `ARKE_NO_SETUP` (the fork's
+/// portable-only releases) skips the installer even when Inno Setup is installed.
 fn iscc() -> Option<PathBuf> {
+    if std::env::var_os("ARKE_NO_SETUP").is_some() {
+        return None;
+    }
     if let Some(path) = std::env::var_os("ISCC") {
         return Some(PathBuf::from(path));
     }
