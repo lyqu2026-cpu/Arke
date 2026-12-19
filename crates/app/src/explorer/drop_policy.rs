@@ -115,7 +115,11 @@
 //!   any folder. Only thin bands at an item's edges ([`Zone::EdgeBefore`], [`Zone::EdgeAfter`]),
 //!   the gaps between items, the Favorites heading and the "Add to favorites" slot
 //!   ([`Target::FavoritesGap`]) add the dragged files or folders to the favorites there. How
-//!   thick the bands are is the view's business.
+//!   thick the bands are is the view's business. A favorite file's row ([`Target::FavoriteFile`])
+//!   is no folder to drop into: its edges add beside it like any item's, and its middle adds
+//!   only a drag of folders alone ([`Folders::AllDirectories`]) — a file let go there does nothing,
+//!   as on an archive that can't be changed; a zip favorite is [`Role::FavoriteZip`] instead and
+//!   takes the drop into itself.
 //! - Only files and folders on disk are added. If any dragged item is not one, or it is not
 //!   known yet whether they are ([`Folders::Unknown`]: the feedback mustn't promise an
 //!   insertion the drop may not do), nothing is inserted: an edge drops into the folder, and
@@ -249,11 +253,14 @@ pub(crate) enum Source {
     Tab { folder: bool },
 }
 
-/// Whether the dragged items are folders.
+/// Whether the dragged items can join the favorites, and whether they are folders alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Folders {
+    /// Every one is a folder.
+    AllDirectories,
+    /// Every one can join the favorites (files or folders on disk), but at least one is a file.
     All,
-    /// At least one isn't.
+    /// At least one can't join the favorites.
     NotAll,
     /// Not known yet (files from another program, checked in the background).
     Unknown,
@@ -342,6 +349,9 @@ pub(crate) enum Target {
     /// Where folders are added to the favorites and nothing else: a gap between favorites, the
     /// Favorites heading, the "Add to favorites" slot.
     FavoritesGap,
+    /// A favorite file's row in the pinned list (not a zip: that is [`Role::FavoriteZip`]): its
+    /// edges add beside it, its middle only for a drag of folders alone.
+    FavoriteFile,
     /// A Back button.
     Back,
     /// The path bar's "..." (its collapsed levels).
@@ -780,6 +790,13 @@ fn files(input: &DropInput<'_>) -> DropDecision {
             add_favorite(insert_at(input.zone), input.allowed)
         }
         Target::FavoritesGap if can_pin(input) => add_favorite(Insert::Here, input.allowed),
+        Target::FavoriteFile
+            if can_pin(input)
+                && (input.zone != Zone::Middle
+                    || input.payload.folders == Folders::AllDirectories) =>
+        {
+            add_favorite(insert_at(input.zone), input.allowed)
+        }
         Target::Folder(role) => into_folder(input, role),
         Target::Program => open_with(input),
         Target::UnreadShortcut => wait_for_shortcut(input),
@@ -797,7 +814,7 @@ fn files(input: &DropInput<'_>) -> DropDecision {
             refused(Some(Label::NoTarget), countdown)
         }
         Target::Outside => hand_out(input),
-        Target::FavoritesGap | Target::SidebarSpace | Target::Nothing => {
+        Target::FavoritesGap | Target::FavoriteFile | Target::SidebarSpace | Target::Nothing => {
             refused(Some(Label::NoTarget), None)
         }
     }
@@ -809,8 +826,10 @@ fn can_pin(input: &DropInput<'_>) -> bool {
     matches!(
         input.source,
         Source::Files | Source::Shelf | Source::External
-    ) && input.payload.folders == Folders::All
-        && !input.payload.in_temp
+    ) && matches!(
+        input.payload.folders,
+        Folders::All | Folders::AllDirectories
+    ) && !input.payload.in_temp
 }
 
 const fn insert_at(zone: Zone) -> Insert {
@@ -1133,6 +1152,7 @@ fn favorite(target: Target) -> DropDecision {
     let op = match target {
         Target::Folder(Role::Favorite | Role::FavoriteZip)
         | Target::FavoritesGap
+        | Target::FavoriteFile
         | Target::RecycleBin => Op::MoveFavorite,
         Target::Outside | Target::Nothing | Target::Folder(Role::ListBackground) => {
             Op::RemoveFavorite
@@ -1163,6 +1183,7 @@ fn tab(input: &DropInput<'_>, folder: bool) -> DropDecision {
         input.target,
         Target::Folder(Role::Favorite | Role::FavoriteZip)
             | Target::FavoritesGap
+            | Target::FavoriteFile
             | Target::RecycleBin
     );
     if folder && favorites {
@@ -2072,6 +2093,30 @@ mod tests {
             (
                 "virtual files on the gap: nothing",
                 drag(Virtual, Target::FavoritesGap),
+                refuses(Some(NO_TARGET)),
+            ),
+            (
+                "a file on a favorite file's middle: nothing",
+                drag(Files, Target::FavoriteFile).folders(Folders::All),
+                refuses(Some(NO_TARGET)),
+            ),
+            (
+                "folders alone on a favorite file's middle go in beside it",
+                drag(Files, Target::FavoriteFile).folders(Folders::AllDirectories),
+                insert(Insert::Here),
+            ),
+            (
+                "a file at a favorite file's edge goes in beside it",
+                drag(Files, Target::FavoriteFile)
+                    .folders(Folders::All)
+                    .zone(Zone::EdgeBefore),
+                insert(Insert::Before),
+            ),
+            (
+                "not yet known to be files or folders, at a favorite file's edge: nothing",
+                drag(External, Target::FavoriteFile)
+                    .folders(Folders::Unknown)
+                    .zone(Zone::EdgeAfter),
                 refuses(Some(NO_TARGET)),
             ),
             // Programs.

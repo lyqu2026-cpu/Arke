@@ -50,12 +50,12 @@ struct PinDrop {
     external: Option<ExternalCheck>,
 }
 
-/// The background check of a drag from Explorer: which of `paths` are folders. `folders` is
-/// `None` until the answer arrives. It belongs to the drag it was started for: [`clear`] drops it.
-/// The drop policy reads it ([`external_folders`]).
+/// The background check of a drag from Explorer: which of `paths` are on disk, each with
+/// whether it is a folder. `folders` is `None` until the answer arrives. It belongs to the
+/// drag it was started for: [`clear`] drops it. The drop policy reads it ([`external_folders`]).
 struct ExternalCheck {
     paths: Vec<PathBuf>,
-    folders: Option<Vec<PathBuf>>,
+    folders: Option<Vec<(PathBuf, bool)>>,
 }
 
 /// How many of the paths dragged in from Explorer the hover check looks at. A longer drag isn't
@@ -273,7 +273,13 @@ pub(crate) fn external_folders(paths: &[PathBuf], cx: &App) -> Folders {
         .filter(|c| c.paths.as_slice() == paths)
         .and_then(|c| c.folders.as_ref());
     match checked {
-        Some(folders) if !folders.is_empty() && folders.len() == paths.len() => Folders::All,
+        Some(folders) if !folders.is_empty() && folders.len() == paths.len() => {
+            if folders.iter().all(|(_, is_dir)| *is_dir) {
+                Folders::AllDirectories
+            } else {
+                Folders::All
+            }
+        }
         Some(_) => Folders::NotAll,
         None => Folders::Unknown,
     }
@@ -294,7 +300,7 @@ pub(crate) fn check_folders(paths: Vec<PathBuf>, fs: Arc<dyn arke_core::Fs>, cx:
         paths: paths.clone(),
         folders: None,
     });
-    let (tx, rx) = flume::bounded::<Vec<PathBuf>>(1);
+    let (tx, rx) = flume::bounded::<Vec<(PathBuf, bool)>>(1);
     let checked = paths.clone();
     crate::explorer::spawn_thread("pin-hover-check", move || {
         let _ = tx.send(folders_among(&*fs, &checked));
@@ -322,13 +328,19 @@ pub(crate) fn check_folders(paths: Vec<PathBuf>, fs: Arc<dyn arke_core::Fs>, cx:
     .detach();
 }
 
-/// The paths among `paths` that are on disk (a drive root counts), in order. Reads metadata:
-/// off the UI thread. Fork: files pin too, not just folders.
-fn folders_among(fs: &dyn arke_core::Fs, paths: &[PathBuf]) -> Vec<PathBuf> {
+/// The paths among `paths` that are on disk (a drive root counts, as a folder), in order,
+/// each with whether it is a folder. Reads metadata: off the UI thread. Fork: files pin too,
+/// not just folders.
+fn folders_among(fs: &dyn arke_core::Fs, paths: &[PathBuf]) -> Vec<(PathBuf, bool)> {
     paths
         .iter()
-        .filter(|p| p.parent().is_none() || fs.stat(p).is_ok())
-        .cloned()
+        .filter_map(|p| {
+            if p.parent().is_none() {
+                Some((p.clone(), true))
+            } else {
+                fs.stat(p).ok().map(|e| (p.clone(), e.is_dir_like()))
+            }
+        })
         .collect()
 }
 

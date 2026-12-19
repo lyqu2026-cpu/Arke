@@ -1189,7 +1189,17 @@ impl FileDrag {
                 waited: None,
             });
         }
-        let folders = |all: bool| if all { Folders::All } else { Folders::NotAll };
+        // Whether they can all join the favorites, and whether they are folders alone (a
+        // favorite file's middle takes only those, `Target::FavoriteFile`).
+        let folders = |pinnable: bool, items: &[(PathBuf, bool)]| {
+            if !pinnable {
+                Folders::NotAll
+            } else if !items.is_empty() && items.iter().all(|(_, is_dir)| *is_dir) {
+                Folders::AllDirectories
+            } else {
+                Folders::All
+            }
+        };
         let (source, paths, volume, folders) = if let Some(shelf) = &dragged.shelf {
             // The shelf doesn't say which of its items are folders: they aren't added to the
             // favorites from it.
@@ -1197,14 +1207,14 @@ impl FileDrag {
             let volume = common_volume(&paths);
             (Source::Shelf, paths, volume, Folders::NotAll)
         } else if let Some(start) = dragged.start(cx) {
-            let all = start.folders.is_some();
+            let folders = folders(start.folders.is_some(), &start.items);
             let paths = Arc::clone(&start.paths);
-            (Source::Files, paths, start.volume.clone(), folders(all))
+            (Source::Files, paths, start.volume.clone(), folders)
         } else {
             let paths = Arc::new(dragged.paths(cx));
             let volume = common_volume(&paths);
-            let all = dragged.folders(cx).is_some();
-            (Source::Files, paths, volume, folders(all))
+            let folders = folders(dragged.folders(cx).is_some(), &dragged.items(cx));
+            (Source::Files, paths, volume, folders)
         };
         // Out of an archive that can't be changed, or a device that keeps its items, items are
         // only copied. (They come from one folder; on the shelf others may be among them, which

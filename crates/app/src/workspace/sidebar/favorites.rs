@@ -32,8 +32,9 @@ use crate::workspace::{DraggedTab, Workspace};
 impl Sidebar {
     /// Pinned list row: draggable, flashes when just added. A folder or tab dragged over its top or
     /// bottom edge goes in above or below it (`workspace/pindrop.rs`). `file`: the favorite is a
-    /// file (#348), which takes no files dropped into it, only folders joining the favorites
-    /// beside it; a zip takes them as its icon in a list does (#1490).
+    /// file (#348), which takes no files dropped into it, only items joining the favorites
+    /// beside it at its edges (folders alone on its middle too); a zip takes them as its icon
+    /// in a list does (#1490).
     fn pin_list_row(
         &self,
         ix: usize,
@@ -59,11 +60,7 @@ impl Sidebar {
             let zip = (zip.as_path(), Role::FavoriteZip);
             Workspace::favorite_drop_place(zip, false, ix, self.workspace.clone())
         } else if file {
-            Workspace::favorites_gap_place(
-                PinSlot::List(ix),
-                &format!("fav-file-{ix}:{}", path.display()),
-                self.workspace.clone(),
-            )
+            Workspace::favorite_file_drop_place(ix, path, self.workspace.clone())
         } else {
             let folder = (path, Role::Favorite);
             Workspace::favorite_drop_place(folder, false, ix, self.workspace.clone())
@@ -700,6 +697,27 @@ impl Workspace {
             .on_add(move |added, _, cx| {
                 if let Added::Favorites { folders, at } = added {
                     let slot = pindrop::slot_at(area, ix, at);
+                    let _ = ws.update(cx, |ws, cx| ws.pin_paths(&folders, slot, cx));
+                }
+            })
+    }
+
+    /// A favorite file's row, item `ix` of the list, as a place that takes file drags: at its
+    /// thin edges the dragged items join the favorites beside it, and on its middle only a
+    /// drag of folders alone does (the drop policy's [`DropTarget::FavoriteFile`]).
+    pub(super) fn favorite_file_drop_place(
+        ix: usize,
+        path: &Path,
+        ws: gpui::WeakEntity<Self>,
+    ) -> DropPlace {
+        DropPlace::new(DropTarget::FavoriteFile, Self::tab_target(&ws))
+            .edges(Edges::TopBottom)
+            .item(pindrop::LIST, ix)
+            .key(format!("fav-file-{ix}:{}", path.display()))
+            .look(Look::Not)
+            .on_add(move |added, _, cx| {
+                if let Added::Favorites { folders, at } = added {
+                    let slot = pindrop::slot_at(PinArea::List, ix, at);
                     let _ = ws.update(cx, |ws, cx| ws.pin_paths(&folders, slot, cx));
                 }
             })
