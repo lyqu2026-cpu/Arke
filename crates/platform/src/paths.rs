@@ -23,7 +23,7 @@
 //! there, so a fresh install would write its first settings into the profile and never make a
 //! `data` folder; the fork writes them into `data/` from the first run instead.
 //! [`portable_dir`] says where it is; what else portable mode turns off is the app's to
-//! decide. The thumbnail disk cache, the pinned menu commands' pictures and the recycle bin
+//! decide. The thumbnail disk cache, the menu caches and the recycle bin
 //! usage records stay in the profile's local folder (see [`thumbs_dir`]): rebuildable caches
 //! or records that belong to this PC.
 
@@ -248,6 +248,24 @@ pub fn menu_icons_file() -> Option<PathBuf> {
     profile_local_dir().map(|dir| dir.join("menu-icons.bin"))
 }
 
+/// `menu-learned.json` in the profile's local folder: what the menu hosts learned of this
+/// PC's menus. Fork: stays in the profile, a rebuildable cache, not Arke's own data.
+pub fn menu_learned_file() -> Option<PathBuf> {
+    profile_local_dir().map(|dir| dir.join("menu-learned.json"))
+}
+
+/// `menu-rows.json` in the profile's local folder: what other programs' items in the
+/// context menu were last. Fork: stays in the profile, a rebuildable cache.
+pub fn menu_rows_file() -> Option<PathBuf> {
+    profile_local_dir().map(|dir| dir.join("menu-rows.json"))
+}
+
+/// `menu-warm` in the profile's local folder: the empty files a menu host warms up with,
+/// there only while it does. Fork: stays in the profile, a rebuildable cache.
+pub fn menu_warm_dir() -> Option<PathBuf> {
+    profile_local_dir().map(|dir| dir.join("menu-warm"))
+}
+
 /// `thumbs` in the profile's local folder: the thumbnail disk cache. Fork: stays in the
 /// profile.
 pub fn thumbs_dir() -> Option<PathBuf> {
@@ -313,6 +331,18 @@ mod tests {
         assert_eq!(
             menu_icons_file(),
             profile_local_dir().map(|dir| dir.join("menu-icons.bin"))
+        );
+        assert_eq!(
+            menu_learned_file(),
+            profile_local_dir().map(|dir| dir.join("menu-learned.json"))
+        );
+        assert_eq!(
+            menu_rows_file(),
+            profile_local_dir().map(|dir| dir.join("menu-rows.json"))
+        );
+        assert_eq!(
+            menu_warm_dir(),
+            profile_local_dir().map(|dir| dir.join("menu-warm"))
         );
         assert_eq!(
             thumbs_dir(),
