@@ -14,8 +14,8 @@ on:
       - rust-toolchain.toml
       - .cargo/config.toml
       - .github/workflows/release-cache.yml
-  schedule:
-    - cron: "0 20 * * 1,4"
+  # Fork: schedule removed — inherited timers got Actions disabled for fork scale;
+  # manual dispatch only.
   workflow_dispatch:
 
 permissions:

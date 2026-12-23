@@ -3,8 +3,8 @@
 name: close stale issues
 
 on:
-  schedule:
-    - cron: "17 3 * * *"
+  # Fork: schedule removed — inherited timers got Actions disabled for fork scale;
+  # manual dispatch only.
   workflow_dispatch:
     inputs:
       dry_run:

@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "0 19 * * *" # nightly run catches new advisories and records coverage
+  # Fork: schedule removed — inherited timers got Actions disabled for fork scale;
+  # manual dispatch only.
   workflow_dispatch:
 
 permissions:
