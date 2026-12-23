@@ -33,6 +33,8 @@ GPU-rendered, written in Rust, one small exe.</p>
 | --- | --- |
 | **Portable** | [arke.exe](https://github.com/lyqu2026-cpu/Arke/releases/latest/download/arke.exe) |
 
+Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Server 2019 or later.
+
 [All releases](https://github.com/lyqu2026-cpu/Arke/releases)
 
 </div>
