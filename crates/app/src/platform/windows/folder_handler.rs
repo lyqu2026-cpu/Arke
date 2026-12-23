@@ -466,9 +466,12 @@ pub(crate) fn restore_cli() -> bool {
 /// registered (`dir`, `%APPDATA%\Arke`, where a copy that isn't portable keeps them), which turns
 /// that setting off, and with only Arke's own values removed, never another program's. Nothing is
 /// registered. Returns whether it restored.
-#[allow(
-    dead_code,
-    reason = "fork keeps folder registration in portable mode; only tests call this"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "fork keeps folder registration in portable mode; only tests call this"
+    )
 )]
 fn clean_leftover(
     registry: Arc<dyn Registry>,
