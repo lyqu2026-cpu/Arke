@@ -699,10 +699,10 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
 /// the taskbar icon note shows with "Open folders in Arke" off, then on.
 fn icon_note_shown(cx: &mut TestAppContext, forced: bool) -> (bool, bool) {
     use crate::platform::takeover::DirectLaunchForTest;
+    use crate::settings::SettingsStore;
     // Fork: always portable, and the takeover row is dimmed in portable mode; this test is
     // about the note, so run it as a non-portable copy.
     let _non_portable = crate::paths::non_portable_for_test();
-    use crate::settings::SettingsStore;
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
