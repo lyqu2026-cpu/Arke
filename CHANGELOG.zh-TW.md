@@ -2,6 +2,12 @@
 
 由 `cargo xtask version` 從 `.changeset/` 的檔案產生；英文版是 [CHANGELOG.md](CHANGELOG.md)。
 
+## 0.15.2 (2026-12-23)
+
+### 修正
+
+- 合併上游 Arke 0.14.2 stable（含跳過的 0.14.1 stable 增量）：側邊欄樹保持展開、失效收藏可移除、MTP 全部取代、子資料夾搜尋記憶、This PC 即時結果、托盤/GPU 記憶體釋放、會話狀態拆分到 session.json。Fork 適配：便攜資料與資料夾接管不變、自動更新維持關閉、只發 x64 便攜版。
+
 ## 0.15.1 (2026-12-19)
 
 ### 修正
