@@ -397,6 +397,10 @@ fn favorites(cx: &mut VisualTestContext) -> Option<Vec<PathBuf>> {
     })
 }
 
+fn pinned(cx: &mut VisualTestContext) -> Vec<PathBuf> {
+    cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.pinned.clone())
+}
+
 /// The tab menu adds the tab's folder to the favorites (the tiles while there is room, then the
 /// list below) and takes it off again. "Pin" is only about the tab itself.
 #[gpui::test]
@@ -517,7 +521,8 @@ fn folders_and_tabs_dragged_onto_the_favorites_are_added_where_the_mark_shows(
     );
     assert_eq!(favorites(cx).map(|f| f.len()), Some(4));
 
-    // A file gets the mark too; dropped at the edge it becomes a favorite there.
+    // A file gets the mark too; dropped at the edge it becomes a favorite in the list
+    // (a file has no tile, #348).
     start_row_drag(cx, &view, 2);
     let edge = left_edge(cx, "tile-slot-1");
     move_to(cx, edge);
@@ -533,14 +538,9 @@ fn folders_and_tabs_dragged_onto_the_favorites_are_added_where_the_mark_shows(
     release_at(cx, edge + point(px(1.), px(0.)), Modifiers::none());
     assert_eq!(
         favorites(cx),
-        Some(vec![
-            p(r"C:\a"),
-            p(r"C:\f\x.txt"),
-            p(r"C:\f\one"),
-            p(r"C:\b"),
-            p(r"C:\c")
-        ])
+        Some(vec![p(r"C:\a"), p(r"C:\f\one"), p(r"C:\b"), p(r"C:\c")])
     );
+    assert_eq!(pinned(cx), [p(r"C:\f\x.txt")]);
     assert_eq!(shell.ops().len(), 1, "the file was not moved anywhere");
 
     // A tab (on C:\t) onto the right half of the first tile: after it.
@@ -560,7 +560,6 @@ fn folders_and_tabs_dragged_onto_the_favorites_are_added_where_the_mark_shows(
         Some(vec![
             p(r"C:\a"),
             p(r"C:\t"),
-            p(r"C:\f\x.txt"),
             p(r"C:\f\one"),
             p(r"C:\b"),
             p(r"C:\c")
@@ -610,7 +609,7 @@ fn folders_from_explorer_dropped_on_the_favorites_are_added(cx: &mut TestAppCont
         position: slot + point(px(1.), px(0.)),
     });
     let deadline = Instant::now() + Duration::from_secs(20);
-    while favorites(cx).map_or(0, |f| f.len()) < 3 {
+    while favorites(cx).map_or(0, |f| f.len()) < 2 || pinned(cx).is_empty() {
         assert!(
             Instant::now() < deadline,
             "the folder and file should be added"
@@ -618,10 +617,9 @@ fn folders_from_explorer_dropped_on_the_favorites_are_added(cx: &mut TestAppCont
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!(
-        favorites(cx),
-        Some(vec![p(r"C:\a"), p(r"C:\f\two"), p(r"C:\f\x.txt")])
-    );
+    // The folder takes the tile; the file goes to the list (no tile for a file, #348).
+    assert_eq!(favorites(cx), Some(vec![p(r"C:\a"), p(r"C:\f\two")]));
+    assert_eq!(pinned(cx), [p(r"C:\f\x.txt")]);
 }
 
 /// A folder dragged onto the "Pinned" heading goes first in the list; onto the lower edge of a
@@ -747,7 +745,7 @@ fn files_from_explorer_dropped_on_a_tile_edge_are_moved_when_not_pinnable(cx: &m
     );
 }
 
-/// The same once checked: the mark shows, and the file is added beside the tile.
+/// The same once checked: the mark shows, and the file is added to the list.
 /// Kept apart from the move case above: the two drags share one workspace, and the
 /// second drag's mark only shows when its own hover check has answered.
 #[gpui::test]
@@ -773,15 +771,17 @@ fn files_from_explorer_dropped_on_a_tile_edge_are_added_once_checked(cx: &mut Te
         position: edge + point(px(1.), px(0.)),
     });
     let deadline = Instant::now() + Duration::from_secs(20);
-    while favorites(cx).map_or(0, |f| f.len()) < 4 {
+    while pinned(cx).is_empty() {
         assert!(Instant::now() < deadline, "the file should be added");
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(5));
     }
+    // No tile for a file (#348): the tiles are unchanged, the file is in the list.
     assert_eq!(
         favorites(cx),
-        Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\f\y.txt"), p(r"C:\c")])
+        Some(vec![p(r"C:\a"), p(r"C:\b"), p(r"C:\c")])
     );
+    assert_eq!(pinned(cx), [p(r"C:\f\y.txt")]);
     assert!(shell.ops().is_empty(), "nothing moved into a folder");
 }
 
@@ -928,24 +928,20 @@ fn folders_from_explorer_dropped_on_a_tile_edge_are_still_added(cx: &mut TestApp
 
     assert!(shell.ops().is_empty(), "nothing moved into a folder");
 
-    // A folder and a file: the mark shows, and both are added beside the tile.
+    // A folder and a file: the mark shows; the folder goes beside the tile, the file
+    // to the list (no tile for a file, #348).
     let edge = left_edge(cx, "tile-slot-1");
     explorer_drag(cx, &[r"C:\f\two", r"C:\f\x.txt"], edge);
     wait_for_mark(cx, edge);
     cx.simulate_event(FileDropEvent::Submit {
         position: edge + point(px(1.), px(0.)),
     });
-    added(cx, 5);
+    added(cx, 4);
     assert_eq!(
         favorites(cx),
-        Some(vec![
-            p(r"C:\a"),
-            p(r"C:\f\two"),
-            p(r"C:\f\x.txt"),
-            p(r"C:\f\one"),
-            p(r"C:\b")
-        ])
+        Some(vec![p(r"C:\a"), p(r"C:\f\two"), p(r"C:\f\one"), p(r"C:\b")])
     );
+    assert_eq!(pinned(cx), [p(r"C:\f\x.txt")]);
     assert!(shell.ops().is_empty(), "nothing moved into a folder");
 }
 

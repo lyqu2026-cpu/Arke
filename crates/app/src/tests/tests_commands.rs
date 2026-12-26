@@ -1400,6 +1400,8 @@ fn open_in_terminal_and_duplicate_tab_are_commands_without_a_key(cx: &mut TestAp
 /// program can run them.
 #[gpui::test]
 fn the_icons_commands_are_in_the_palette(cx: &mut TestAppContext) {
+    // Fork: always portable, and portable refuses the takeover toggle; run non-portable.
+    let _non_portable = crate::paths::non_portable_for_test();
     let (ws, cx) = start(cx);
     for id in ["toggle_takeover", "quit"] {
         let command = COMMANDS.iter().find(|c| c.id == id).expect(id);

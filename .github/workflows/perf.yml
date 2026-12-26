@@ -21,6 +21,15 @@ name: perf
 on:
   # Fork: non-manual triggers removed (fork rule); manual dispatch only.
   workflow_dispatch:
+    inputs:
+      base:
+        description: "Branch, tag or commit to compare against (the selected ref is the PR side)"
+        default: main
+        required: true
+      fail:
+        description: "Fail the run on a benchmark regression, not only warn"
+        type: boolean
+        default: false
 
 permissions:
   contents: read

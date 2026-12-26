@@ -187,7 +187,7 @@ pub(super) fn drag_to(cx: &mut VisualTestContext, name: &str, to: Point<Pixels>)
 
 /// #1444: a program or a shortcut dragged to the edge of a favorite's row goes in the list there,
 /// and runs from its row; let go on the tiles it goes to the end of the list, never beside a
-/// tile. Another file still goes into the folder, at the row's edge too.
+/// tile. Fork: another file pins at the row's edge too, like a program.
 #[gpui::test]
 fn a_program_is_dragged_into_the_favorites(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -243,8 +243,23 @@ fn a_program_is_dragged_into_the_favorites(cx: &mut TestAppContext) {
 
     let row = bounds(cx, "pin-row-0");
     let top = point(row.center().x, row.top() + px(2.));
-    assert!(!drag_to(cx, "notes.txt", top), "into b");
-    assert_eq!(current(cx).pinned, now.pinned);
+    // Fork: a plain file pins where the mark shows, before b.
+    assert!(drag_to(cx, "notes.txt", top), "before b");
+    let now = current(cx);
+    assert_eq!(
+        now.pinned,
+        [
+            p("notes.txt"),
+            p("b"),
+            p("tool.exe"),
+            p("c"),
+            p("paint.lnk")
+        ]
+    );
+    assert_eq!(
+        now.favorite_files,
+        [p("tool.exe"), p("paint.lnk"), p("notes.txt")]
+    );
 }
 
 /// Like an app dragged off the macOS Dock: a tile dragged out of the sidebar and let go there

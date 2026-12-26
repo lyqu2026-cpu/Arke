@@ -1191,8 +1191,9 @@ fn set_icon(input: &DropInput<'_>) -> DropDecision {
 
 /// Folders let go on a pane's split button: as many as there are sides.
 fn open_beside(input: &DropInput<'_>) -> DropDecision {
+    // Fork: folders alone are AllDirectories (All now also covers plain files).
     let opens = can_pin(input)
-        && input.payload.folders == Folders::All
+        && input.payload.folders == Folders::AllDirectories
         && matches!(input.payload.count, 1 | 2);
     // They are only opened, as a shortcut to them would be.
     let Some(shown) = input.allowed.pick(Transfer::Link).filter(|_| opens) else {
@@ -2196,20 +2197,22 @@ mod tests {
             // The split button.
             (
                 "the split button opens a folder beside",
-                drag(Files, Target::Split).folders(Folders::All),
+                drag(Files, Target::Split).folders(Folders::AllDirectories),
                 takes(Op::OpenBeside, INTO, OPEN_BESIDE),
             ),
             (
                 "the split button opens two folders, whatever the keys",
                 drag(External, Target::Split)
-                    .folders(Folders::All)
+                    .folders(Folders::AllDirectories)
                     .count(2)
                     .ctrl(),
                 takes(Op::OpenBeside, INTO, OPEN_BESIDE),
             ),
             (
                 "the split button has two sides",
-                drag(Files, Target::Split).folders(Folders::All).count(3),
+                drag(Files, Target::Split)
+                    .folders(Folders::AllDirectories)
+                    .count(3),
                 refuses(Some(NO_TARGET)),
             ),
             (
