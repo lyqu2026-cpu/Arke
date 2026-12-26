@@ -19,44 +19,8 @@ name: perf
 # unit) can't be used: this workflow keeps its own (`perf-thin`), saved by a push to main that
 # changes the dependencies (that run only builds, no comparison).
 on:
-  push:
-    branches: [main]
-    paths:
-      - Cargo.lock
-      - "**/Cargo.toml"
-      - rust-toolchain.toml
-      - .cargo/config.toml
-      - .github/workflows/perf.yml
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths-ignore:
-      - "README*.md"
-      - "docs/**/*.md"
-      - CONTRIBUTING.md
-      - SECURITY.md
-      - ".github/assets/**"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".changeset/**"
-      - ".github/comment-guard.mjs"
-      - ".github/comment-guard.test.mjs"
-      - ".github/workflows/comment-guard.yml"
-      - ".github/close-stale.mjs"
-      - ".github/close-stale.test.mjs"
-      - ".github/workflows/close-stale.yml"
-      - ".github/top-requests.mjs"
-      - ".github/top-requests.test.mjs"
-      - ".github/workflows/top-requests.yml"
+  # Fork: non-manual triggers removed (fork rule); manual dispatch only.
   workflow_dispatch:
-    inputs:
-      base:
-        description: "Branch, tag or commit to compare against (the selected ref is the PR side)"
-        default: main
-        required: true
-      fail:
-        description: "Fail the run on a benchmark regression, not only warn"
-        type: boolean
-        default: false
 
 permissions:
   contents: read

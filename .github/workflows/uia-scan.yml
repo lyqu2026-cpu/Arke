@@ -12,14 +12,7 @@ on:
         description: Fail the job on findings
         type: boolean
         default: true
-  pull_request:
-    branches: [main]
-    paths:
-      - "crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "tools/uia-scan.ps1"
-      - ".github/workflows/uia-scan.yml"
+  # Fork: non-manual triggers removed (fork rule); manual dispatch only.
 
 permissions:
   contents: read

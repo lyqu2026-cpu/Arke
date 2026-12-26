@@ -4,10 +4,8 @@
 name: comment guard
 
 on:
-  issue_comment: # zizmor: ignore[dangerous-triggers] only main is checked out; the comment is read as text, never run
-    types: [created, edited]
-  discussion_comment:
-    types: [created, edited]
+  # Fork: non-manual triggers removed (fork rule); manual dispatch only.
+  workflow_dispatch:
 
 permissions: {}
 

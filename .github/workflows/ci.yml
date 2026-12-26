@@ -1,9 +1,7 @@
 name: ci
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # Fork: non-manual triggers removed (fork rule); manual dispatch only.
   # Fork: schedule removed — inherited timers got Actions disabled for fork scale;
   # manual dispatch only.
   workflow_dispatch:
@@ -157,8 +155,8 @@ jobs:
           libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
       - name: check
         run: >
-          cargo check --locked -p arke-core -p arke-formats -p arke-lang -p arke-notes -p arke-remote
-          -p arke-platform -p arke-ui -p arke-video -p arke-video-host
+          cargo check --locked -p arke-channel -p arke-core -p arke-formats -p arke-lang
+          -p arke-notes -p arke-remote -p arke-platform -p arke-ui -p arke-video -p arke-video-host
       # The lint job runs on Windows, where everything behind `#[cfg(not(windows))]` (the Linux
       # port) isn't compiled: clippy runs here too, for that code, the app's included.
       - name: clippy

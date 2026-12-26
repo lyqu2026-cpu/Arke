@@ -7,8 +7,8 @@
 name: issue labels
 
 on:
-  issues:
-    types: [opened, edited]
+  # Fork: non-manual triggers removed (fork rule); manual dispatch only.
+  workflow_dispatch:
 
 permissions: {}
 

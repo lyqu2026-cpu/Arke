@@ -6,14 +6,6 @@
 name: release cache
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - Cargo.lock
-      - "**/Cargo.toml"
-      - rust-toolchain.toml
-      - .cargo/config.toml
-      - .github/workflows/release-cache.yml
   # Fork: schedule removed — inherited timers got Actions disabled for fork scale;
   # manual dispatch only.
   workflow_dispatch:

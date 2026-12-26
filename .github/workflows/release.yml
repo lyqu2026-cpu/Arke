@@ -5,8 +5,13 @@
 name: release
 
 on:
-  push:
-    tags: ["v*"]
+  # Fork: non-manual triggers removed (fork rule); manual dispatch only.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v0.16.0
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -25,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag }}
           fetch-depth: 0
           persist-credentials: false
       # Restore only: a cache saved under a tag can't be used by any later run.
@@ -38,6 +44,8 @@ jobs:
       - name: tag matches the version
         id: version
         shell: bash
+        env:
+          GITHUB_REF_NAME: ${{ inputs.tag }}
         run: bash .github/release-tag.sh
       - name: test
         run: cargo nextest run --locked --workspace --profile ci
@@ -55,6 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag }}
           fetch-depth: 0
           persist-credentials: false
       # The dependencies as compiled for the release build, saved from main by
@@ -70,6 +79,8 @@ jobs:
       - name: tag matches the version
         id: version
         shell: bash
+        env:
+          GITHUB_REF_NAME: ${{ inputs.tag }}
         run: bash .github/release-tag.sh
       # ARKE_NO_SETUP: the runner image's bundled Inno Setup is older than installer/arke.iss
       # accepts, and the fork ships the portable exe only anyway.
@@ -129,6 +140,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
       # The build's dist/, with the exe, the notes and THIRD_PARTY_LICENSES.md.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

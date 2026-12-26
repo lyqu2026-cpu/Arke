@@ -5,9 +5,7 @@
 name: virustotal
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] only our own release workflow triggers it, on a tag we pushed
-    workflows: [release]
-    types: [completed]
+  # Fork: non-manual triggers removed (fork rule); manual dispatch only.
   workflow_dispatch:
     inputs:
       tag:
