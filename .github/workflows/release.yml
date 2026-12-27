@@ -45,7 +45,7 @@ jobs:
         id: version
         shell: bash
         env:
-          GITHUB_REF_NAME: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: bash .github/release-tag.sh
       - name: test
         run: cargo nextest run --locked --workspace --profile ci
@@ -80,7 +80,7 @@ jobs:
         id: version
         shell: bash
         env:
-          GITHUB_REF_NAME: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: bash .github/release-tag.sh
       # ARKE_NO_SETUP: the runner image's bundled Inno Setup is older than installer/arke.iss
       # accepts, and the fork ships the portable exe only anyway.
