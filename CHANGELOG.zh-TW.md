@@ -2,6 +2,12 @@
 
 由 `cargo xtask version` 從 `.changeset/` 的檔案產生；英文版是 [CHANGELOG.md](CHANGELOG.md)。
 
+## 0.16.0 (2026-12-27)
+
+### 側邊欄與首頁
+
+- `新增` 合併上游 Arke 0.15.1（Tags、Workspaces、收藏分組），保留便攜資料與檔案收藏
+
 ## 0.15.2 (2026-12-23)
 
 ### 修正
